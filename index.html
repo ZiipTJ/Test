@@ -114,6 +114,19 @@
         .btn-mini-amber { background-color: #fef3c7; color: #92400e; border-color: #fde68a; }
         .btn-mini-amber:hover { background-color: #fde68a; }
 
+        /* ---- Bandeau d'erreur de sauvegarde ---- */
+        .save-error-banner {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+            display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+            background: #b91c1c; color: #fff; padding: 0.75rem 1.25rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+        }
+        .save-error-btn {
+            background: #fff; color: #b91c1c; font-weight: 800; font-size: 0.8rem;
+            padding: 0.45rem 1rem; border-radius: var(--radius);
+        }
+        .save-error-btn:hover { background: #fee2e2; }
+
         /* ---- Chronos (Commencer / Fin) ---- */
         .chrono-chip {
             display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap;
@@ -1351,6 +1364,18 @@
         </div>
     </div>
 
+    <div id="saveErrorBanner" class="save-error-banner hidden" role="alert">
+        <div style="flex: 1; min-width: 16rem;">
+            <div style="font-weight: 800; font-size: 0.95rem;">⚠ LA SAUVEGARDE NE FONCTIONNE PAS</div>
+            <div style="font-size: 0.8rem; margin-top: 0.2rem;">
+                Vos dernières modifications <strong>ne sont pas enregistrées</strong> dans data.json.
+                Fermez l'application et rouvrez-la, puis vérifiez vos dernières saisies.
+            </div>
+            <div id="saveErrorDetail" style="font-size: 0.72rem; opacity: 0.85; margin-top: 0.25rem;"></div>
+        </div>
+        <button type="button" class="save-error-btn" onclick="retrySave()">Réessayer</button>
+    </div>
+
     <div id="trigramModal" class="modal hidden">
         <div class="modal-content" style="max-width: 400px;">
             <div class="modal-header">
@@ -2242,6 +2267,7 @@
                 + "Rechargez la page (Ctrl+F5) ou ouvrez la dernière version de index.html.");
         }      // interdit toute écriture (fichier illisible)
         let lastCorruptRaw = null;    // contenu brut illisible, conservé pour secours
+        let lastReadError = null;     // dernière erreur d'ACCÈS au fichier (pas de contenu abîmé)
         let saveTimer = null;
         let syncTimer = null;
 
@@ -2323,9 +2349,19 @@
             // Retourne l'objet parsé, {version,elements} vide si fichier vide,
             // ou null si le contenu est illisible/corrompu.
             lastCorruptRaw = null;
+            lastReadError = null;
+            let text;
+            // Fichier INACCESSIBLE (réseau coupé, fichier déplacé, droits) : ce
+            // n'est pas un fichier abîmé. On le signale sans bloquer : la
+            // sauvegarde reprendra dès que le fichier redevient accessible.
             try {
                 const file = await dataHandle.getFile();
-                const text = (await file.text()).trim();
+                text = (await file.text()).trim();
+            } catch (e) {
+                lastReadError = e;
+                return null;
+            }
+            try {
                 if (!text) return { version: 0, elements: [] };   // fichier neuf, réellement vide
                 const parsed = JSON.parse(text);
                 if (!parsed || !Array.isArray(parsed.elements)) {
@@ -2334,6 +2370,7 @@
                 }
                 return parsed;
             } catch (e) {
+                lastCorruptRaw = text;
                 return null;
             }
         }
@@ -2666,6 +2703,11 @@
 
         async function initialLoadData() {
             const disk = await readDataFile();
+            // Fichier inaccessible à l'ouverture : on ne propose surtout pas de
+            // restaurer une sauvegarde de secours, le fichier n'est pas abîmé.
+            if (disk === null && lastReadError) {
+                throw new Error("data.json est inaccessible — " + saveErrorReason(lastReadError));
+            }
             if (disk === null) {
                 // Le contenu illisible est archivé avant toute autre action.
                 if (lastCorruptRaw) await pushBackup(lastCorruptRaw);
@@ -2701,11 +2743,65 @@
             if (diskTooRecent(disk)) blockForNewerFormat();
         }
 
+        // --- Échec de sauvegarde : prévenir clairement --------------------------
+        // Un échec d'écriture (fichier déplacé, lecteur réseau perdu, droits
+        // retirés, fichier illisible…) ne doit jamais passer inaperçu : un
+        // bandeau rouge reste affiché tant que la sauvegarde n'a pas repris, et
+        // une alerte s'ouvre la première fois.
+        let saveFailed = false;
+        let saveFailAlerted = false;
+
+        function saveErrorReason(e) {
+            const name = e && e.name;
+            if (name === 'NotAllowedError' || name === 'SecurityError')
+                return "Le navigateur n'a plus l'autorisation d'écrire dans data.json.";
+            if (name === 'NotFoundError')
+                return "data.json est introuvable : déplacé, renommé, ou lecteur réseau déconnecté.";
+            if (name === 'NoModificationAllowedError' || name === 'InvalidStateError')
+                return "data.json est verrouillé ou a changé pendant l'écriture.";
+            if (name === 'QuotaExceededError')
+                return "Plus d'espace disponible pour écrire.";
+            return "Erreur technique : " + ((e && (e.message || e.name)) || 'inconnue') + ".";
+        }
+
+        function showSaveError(reason) {
+            saveFailed = true;
+            document.getElementById('saveErrorDetail').textContent = reason || '';
+            document.getElementById('saveErrorBanner').classList.remove('hidden');
+            setSync('err', 'Sauvegarde impossible');
+            if (!saveFailAlerted) {
+                saveFailAlerted = true;
+                alert("LA SAUVEGARDE NE FONCTIONNE PAS\n\n"
+                    + "Vos dernières modifications ne sont PAS enregistrées.\n"
+                    + (reason ? reason + "\n" : "")
+                    + "\nFermez l'application et rouvrez-la, puis vérifiez vos dernières saisies.");
+            }
+        }
+
+        function clearSaveError() {
+            if (!saveFailed) return;
+            saveFailed = false;
+            saveFailAlerted = false;
+            document.getElementById('saveErrorBanner').classList.add('hidden');
+        }
+
+        function retrySave() {
+            if (!dataHandle) { showSaveError("Aucun fichier de données n'est connecté."); return; }
+            saveData();
+        }
+
+        // Fermer l'onglet avec des modifications non enregistrées : le
+        // navigateur demande confirmation.
+        window.addEventListener('beforeunload', e => {
+            if (saveFailed || saving || pendingSave || saveTimer) { e.preventDefault(); e.returnValue = ''; }
+        });
+
         // --- Sauvegarde atomique + fusion ---
         async function saveData() {
             if (!dataHandle) return;
-            if (saveBlocked) { setSync('err', saveBlockedLabel); return; }
+            if (saveBlocked) { setSync('err', saveBlockedLabel); showSaveError(saveBlockedLabel + '.'); return; }
             if (saving) { pendingSave = true; return; }
+            saveTimer = null;
             saving = true;
             setSync('saving', 'Sauvegarde…');
             try {
@@ -2714,15 +2810,19 @@
                 // Garde-fou : ne jamais écrire par-dessus un fichier qu'on n'a
                 // pas su relire. Sans quoi un contenu illisible serait remplacé
                 // par les données en mémoire, potentiellement vides.
+                if (disk === null && lastReadError) {
+                    showSaveError(saveErrorReason(lastReadError));
+                    return;
+                }
                 if (disk === null) {
                     saveBlocked = true;
                     if (lastCorruptRaw) await pushBackup(lastCorruptRaw);
-                    setSync('err', 'Écriture bloquée — fichier illisible');
                     console.error('data.json illisible : écriture annulée pour préserver son contenu.');
+                    showSaveError("data.json est illisible : l'écriture est bloquée pour ne pas l'abîmer.");
                     return;
                 }
 
-                if (diskTooRecent(disk)) { blockForNewerFormat(); return; }
+                if (diskTooRecent(disk)) { blockForNewerFormat(); showSaveError(saveBlockedLabel + '.'); return; }
 
                 const diskElements = disk.elements;
                 const diskVersion = disk.version || 0;
@@ -2750,10 +2850,11 @@
                 await writable.close();
 
                 renderSidebarList();
+                clearSaveError();
                 setSync('ok', 'Sauvegardé ' + new Date().toLocaleTimeString());
             } catch (e) {
                 console.error(e);
-                setSync('err', 'Erreur de sauvegarde');
+                showSaveError(saveErrorReason(e));
             } finally {
                 saving = false;
                 if (pendingSave) { pendingSave = false; saveData(); }
