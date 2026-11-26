@@ -1810,7 +1810,7 @@
                 if (!holder || !Array.isArray(holder[key])) return;
                 const sigKey = key + 'Sig';
                 const wasValid = holder[sigKey] !== undefined
-                    && checksSignature(holder[key]) === holder[sigKey];
+                    && sigMatches(holder[key], holder[sigKey]);
                 if (dedupeIds(holder[key])) {
                     repaired++;
                     if (wasValid) holder[sigKey] = checksSignature(holder[key]);
@@ -2158,7 +2158,7 @@
             if (!stamp) return 0;
             const sig = holder[sigKeyFor(key)];
             if (sig === undefined) return stamp;
-            return checksSignature(holder[key]) === sig ? stamp : 0;
+            return sigMatches(holder[key], sig) ? stamp : 0;
         }
 
         // Le fichier partagé contient-il une définition altérée ? Si oui, on le
@@ -2168,7 +2168,7 @@
                 if (!el) return false;
                 const bad = (holder, key) => holder && holder[stampKeyFor(key)]
                     && holder[sigKeyFor(key)] !== undefined
-                    && checksSignature(holder[key]) !== holder[sigKeyFor(key)];
+                    && !sigMatches(holder[key], holder[sigKeyFor(key)]);
                 return bad(el, 'finalChecks') || (el.subassemblies || []).some(se => bad(se, 'checks'));
             });
         }
@@ -2248,7 +2248,7 @@
         // change la façon de fusionner les données. Un poste resté sur une
         // version plus ancienne que celle qui a écrit le fichier passe en
         // lecture seule au lieu d'écraser des données qu'il ne sait pas lire.
-        const DATA_FORMAT = 6;
+        const DATA_FORMAT = 7;
         let formatWarned = false;
 
         function diskTooRecent(disk) {
@@ -2268,6 +2268,7 @@
         }      // interdit toute écriture (fichier illisible)
         let lastCorruptRaw = null;    // contenu brut illisible, conservé pour secours
         let lastReadError = null;     // dernière erreur d'ACCÈS au fichier (pas de contenu abîmé)
+        let lastRawText = null;       // contenu brut de la dernière lecture réussie (sauvegarde de secours)
         let saveTimer = null;
         let syncTimer = null;
 
@@ -2339,17 +2340,105 @@
             return false;
         }
 
+        // --- Photos des check-lists : une seule copie dans data.json ---------
+        // Chaque dossier recopie les points de contrôle de la configuration,
+        // photos comprises. Stockées telles quelles, ces photos étaient
+        // dupliquées dans CHAQUE robot : data.json enflait de plusieurs
+        // mégaoctets, chaque sauvegarde devenait lente, et un fichier long à
+        // écrire sur un lecteur partagé se fait plus souvent « doubler » par
+        // un autre poste.
+        //
+        // En mémoire, rien ne change : chaque point garde sa photo. Seul le
+        // fichier change : chaque photo y est écrite une fois, dans « photos »,
+        // et les points n'y portent qu'une référence (« photo-ref:… »). La
+        // clé est dérivée du contenu de la photo : la même photo donne la même
+        // clé sur tous les postes.
+        const PHOTO_REF = 'photo-ref:';
+        const photoCache = new Map();     // clé -> photo (data:…), cumulé au fil des lectures
+
+        function photoKey(data) {
+            let h = 0x811c9dc5;
+            for (let i = 0; i < data.length; i++) {
+                h ^= data.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return (h >>> 0).toString(36) + '-' + data.length.toString(36);
+        }
+
+        // Clé d'une photo, unique même en cas (très improbable) de collision.
+        function registerPhoto(data, table) {
+            let key = photoKey(data), n = 1;
+            while (table.has(key) && table.get(key) !== data) key = photoKey(data) + '~' + (++n);
+            table.set(key, data);
+            return key;
+        }
+
+        function forEachCheckIn(list, fn) {
+            (list || []).forEach(el => {
+                if (!el) return;
+                (el.finalChecks || []).forEach(c => c && fn(c));
+                (el.subassemblies || []).forEach(se => ((se && se.checks) || []).forEach(c => c && fn(c)));
+            });
+        }
+
+        // Les photos de la configuration alimentent aussi le cache : une
+        // référence dont la photo manquerait dans le fichier se retrouve ainsi.
+        function rememberConfigPhotos(cfg) {
+            if (!cfg) return;
+            const scan = v => {
+                if (!v || typeof v !== 'object') return;
+                if (Array.isArray(v)) { v.forEach(scan); return; }
+                if (typeof v.photo === 'string' && v.photo.startsWith('data:')) registerPhoto(v.photo, photoCache);
+                Object.keys(v).forEach(k => { if (k !== 'photo') scan(v[k]); });
+            };
+            ['robot_subassembly_checks', 'station_subassembly_checks', 'robot_final_checks'].forEach(k => scan(cfg[k]));
+        }
+
+        // Lecture : remplace chaque référence par la photo. Les fichiers
+        // d'avant ce format (photos en clair) sont lus tels quels.
+        function decodeDataPhotos(parsed) {
+            if (!parsed || !Array.isArray(parsed.elements)) return parsed;
+            const photos = parsed.photos && typeof parsed.photos === 'object' ? parsed.photos : {};
+            Object.keys(photos).forEach(k => { if (typeof photos[k] === 'string') photoCache.set(k, photos[k]); });
+            forEachCheckIn(parsed.elements, c => {
+                if (typeof c.photo === 'string' && c.photo.startsWith(PHOTO_REF)) {
+                    c.photo = photoCache.get(c.photo.slice(PHOTO_REF.length)) || '';
+                }
+            });
+            delete parsed.photos;
+            compactSignatures(parsed.elements);
+            return parsed;
+        }
+
+        // Écriture : photos rangées à part, une copie chacune.
+        function encodeDataFile(header, list) {
+            const table = new Map();
+            const body = JSON.stringify(list, function (key, value) {
+                if (key === 'photo' && typeof value === 'string' && value.startsWith('data:')) {
+                    return PHOTO_REF + registerPhoto(value, table);
+                }
+                return value;
+            }, 1);
+            const photos = {};
+            table.forEach((v, k) => { photos[k] = v; });
+            const head = JSON.stringify(header);
+            return head.slice(0, -1) + ',\n"photos": ' + JSON.stringify(photos, null, 1)
+                 + ',\n"elements": ' + body + '\n}';
+        }
+
         // --- Lecture ---
         async function loadConfigFromHandle() {
             const file = await configHandle.getFile();
             const parsed = JSON.parse(await file.text());
             config = parsed;
+            rememberConfigPhotos(config);
         }
         async function readDataFile() {
             // Retourne l'objet parsé, {version,elements} vide si fichier vide,
             // ou null si le contenu est illisible/corrompu.
             lastCorruptRaw = null;
             lastReadError = null;
+            lastRawText = null;
             let text;
             // Fichier INACCESSIBLE (réseau coupé, fichier déplacé, droits) : ce
             // n'est pas un fichier abîmé. On le signale sans bloquer : la
@@ -2368,7 +2457,8 @@
                     lastCorruptRaw = text;
                     return null;                                  // forme inattendue = suspect, jamais "vide"
                 }
-                return parsed;
+                lastRawText = text;
+                return decodeDataPhotos(parsed);
             } catch (e) {
                 lastCorruptRaw = text;
                 return null;
@@ -2715,7 +2805,7 @@
                 const bk = await getLatestBackup();
                 if (bk && confirm("Le fichier de données est illisible ou corrompu.\n\nRestaurer la dernière sauvegarde locale de secours ?")) {
                     try {
-                        const parsed = JSON.parse(bk);
+                        const parsed = decodeDataPhotos(JSON.parse(bk));
                         elements = Array.isArray(parsed.elements) ? parsed.elements : [];
                         dataVersion = parsed.version || 0;
                         saveBlocked = false;
@@ -2852,7 +2942,7 @@
                 const diskElements = disk.elements;
                 const diskVersion = disk.version || 0;
                 // Sauvegarde de secours de l'état disque AVANT écrasement
-                await pushBackup(JSON.stringify(disk));
+                if (lastRawText) await pushBackup(lastRawText);
 
                 // Fusion : le disque sert de base, nos éléments récents gagnent.
                 // Les deux côtés sont d'abord débarrassés d'éventuels doublons
@@ -2863,12 +2953,11 @@
                 hydrateAllChecks();
                 dataVersion = Math.max(diskVersion, dataVersion) + 1;
 
-                const payload = JSON.stringify({
+                const payload = encodeDataFile({
                     format: DATA_FORMAT,
                     version: dataVersion,
-                    updatedAt: new Date().toISOString(),
-                    elements
-                }, null, 2);
+                    updatedAt: new Date().toISOString()
+                }, elements);
 
                 const writable = await dataHandle.createWritable();
                 try {
@@ -3177,6 +3266,7 @@
             reader.onload = function(e) {
                 try {
                     config = JSON.parse(e.target.result);
+                    rememberConfigPhotos(config);
                     hydrateAllChecks();
                     hideOverlay();
                     initApp();
@@ -3885,8 +3975,45 @@
 
         // Signature d'une check-list : seul le contenu défini en configuration
         // compte (points, ordre, consigne, photo) — pas les réponses données.
-        function checksSignature(list) {
+        // L'empreinte est courte : la signature complète recopiait chaque photo
+        // une fois de plus dans data.json.
+        function checksSignatureFull(list) {
             return JSON.stringify((list || []).map(c => [c.id, c.desc, c.photo || '']));
+        }
+
+        function fnv32(str, seed) {
+            let h = seed >>> 0;
+            for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return (h >>> 0).toString(36);
+        }
+
+        function checksSignature(list) {
+            const full = checksSignatureFull(list);
+            return 'h1:' + fnv32(full, 0x811c9dc5) + '.' + fnv32(full, 0x01000193) + '.' + full.length.toString(36);
+        }
+
+        // Une signature d'avant (texte complet) reste reconnue.
+        function sigMatches(list, sig) {
+            if (typeof sig !== 'string') return false;
+            if (sig.startsWith('h1:')) return sig === checksSignature(list);
+            return sig === checksSignatureFull(list);
+        }
+
+        // Convertit les signatures complètes en empreintes, sans changer leur
+        // verdict : une signature valide reste valide, une altérée le reste.
+        function compactSignatures(list) {
+            const fix = (holder, key) => {
+                const sk = sigKeyFor(key), sig = holder && holder[sk];
+                if (typeof sig !== 'string' || sig.startsWith('h1:')) return;
+                holder[sk] = sig === checksSignatureFull(holder[key])
+                    ? checksSignature(holder[key])
+                    : 'h1:altere.' + fnv32(sig, 0x811c9dc5);
+            };
+            (list || []).forEach(el => {
+                if (!el) return;
+                fix(el, 'finalChecks');
+                (el.subassemblies || []).forEach(se => fix(se, 'checks'));
+            });
         }
 
         function checklistOutdated(scope) {
