@@ -2757,8 +2757,8 @@
                 return "Le navigateur n'a plus l'autorisation d'écrire dans data.json.";
             if (name === 'NotFoundError')
                 return "data.json est introuvable : déplacé, renommé, ou lecteur réseau déconnecté.";
-            if (name === 'NoModificationAllowedError' || name === 'InvalidStateError')
-                return "data.json est verrouillé ou a changé pendant l'écriture.";
+            if (name === 'NoModificationAllowedError' || name === 'InvalidStateError' || name === 'NotReadableError')
+                return "data.json est resté verrouillé ou modifié par un autre poste malgré plusieurs essais.";
             if (name === 'QuotaExceededError')
                 return "Plus d'espace disponible pour écrire.";
             return "Erreur technique : " + ((e && (e.message || e.name)) || 'inconnue') + ".";
@@ -2787,6 +2787,7 @@
 
         function retrySave() {
             if (!dataHandle) { showSaveError("Aucun fichier de données n'est connecté."); return; }
+            saveRetryCount = 0;
             saveData();
         }
 
@@ -2795,6 +2796,30 @@
         window.addEventListener('beforeunload', e => {
             if (saveFailed || saving || pendingSave || saveTimer) { e.preventDefault(); e.returnValue = ''; }
         });
+
+        // Échecs passagers : le fichier a été modifié par un autre poste (ou
+        // par l'outil de synchronisation du lecteur réseau) pendant qu'on le
+        // lisait ou l'écrivait, ou il est momentanément verrouillé. Ce n'est
+        // pas une panne : on relit le fichier, on refusionne et on réessaie,
+        // sans alerter personne. Le bandeau rouge n'apparaît que si la
+        // sauvegarde échoue encore après plusieurs essais.
+        const TRANSIENT_SAVE_ERRORS = ['InvalidStateError', 'NoModificationAllowedError', 'NotReadableError', 'AbortError'];
+        const SAVE_RETRY_DELAYS = [1000, 2500, 5000, 10000];
+        let saveRetryCount = 0;
+
+        function handleSaveFailure(e) {
+            const transient = e && TRANSIENT_SAVE_ERRORS.indexOf(e.name) !== -1;
+            if (transient && saveRetryCount < SAVE_RETRY_DELAYS.length) {
+                const delay = SAVE_RETRY_DELAYS[saveRetryCount++];
+                console.warn(`Sauvegarde : fichier occupé (${e.name}), nouvel essai dans ${delay / 1000} s.`);
+                setSync('saving', 'Fichier occupé, nouvel essai…');
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(saveData, delay);
+                return;
+            }
+            console.error(e);
+            showSaveError(saveErrorReason(e));
+        }
 
         // --- Sauvegarde atomique + fusion ---
         async function saveData() {
@@ -2811,7 +2836,7 @@
                 // pas su relire. Sans quoi un contenu illisible serait remplacé
                 // par les données en mémoire, potentiellement vides.
                 if (disk === null && lastReadError) {
-                    showSaveError(saveErrorReason(lastReadError));
+                    handleSaveFailure(lastReadError);
                     return;
                 }
                 if (disk === null) {
@@ -2846,15 +2871,22 @@
                 }, null, 2);
 
                 const writable = await dataHandle.createWritable();
-                await writable.write(payload);
-                await writable.close();
+                try {
+                    await writable.write(payload);
+                    await writable.close();
+                } catch (err) {
+                    // Libère le fichier : sans cela, l'essai suivant le
+                    // trouverait encore verrouillé par cette écriture ratée.
+                    try { await writable.abort(); } catch (_) { /* déjà fermé */ }
+                    throw err;
+                }
 
+                saveRetryCount = 0;
                 renderSidebarList();
                 clearSaveError();
                 setSync('ok', 'Sauvegardé ' + new Date().toLocaleTimeString());
             } catch (e) {
-                console.error(e);
-                showSaveError(saveErrorReason(e));
+                handleSaveFailure(e);
             } finally {
                 saving = false;
                 if (pendingSave) { pendingSave = false; saveData(); }
