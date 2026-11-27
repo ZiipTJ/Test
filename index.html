@@ -658,6 +658,39 @@
         .sync-dot.saving { background: var(--amber); }
         .sync-dot.ok { background: var(--emerald); }
         .sync-dot.err { background: var(--red); }
+
+        /* ---- Vue Kanban ---- */
+        .kanban-tools { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+        .kanban-tools input[type="text"], .kanban-tools select { width: auto; min-width: 12rem; padding: 0.4rem 0.7rem; font-size: 0.8125rem; }
+        .kanban-board { display: flex; gap: 0.9rem; overflow-x: auto; padding-bottom: 0.75rem; align-items: flex-start; }
+        .kanban-col {
+            flex: 1 0 11.5rem; max-width: 22rem; background: var(--slate-100);
+            border-radius: var(--radius-lg); border-top: 4px solid var(--col-color, var(--slate-400));
+            display: flex; flex-direction: column; max-height: calc(100vh - 15rem);
+        }
+        .kanban-col-head {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0.7rem 0.85rem 0.5rem; font-size: 0.75rem; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 0.04em; color: var(--slate-700);
+        }
+        .kanban-col-count {
+            background: var(--col-color, var(--slate-400)); color: #fff; border-radius: 9999px;
+            padding: 0.05rem 0.5rem; font-size: 0.7rem;
+        }
+        .kanban-col-body { padding: 0 0.6rem 0.6rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }
+        .kanban-card {
+            background: #fff; border: 1px solid var(--slate-200); border-left: 4px solid var(--card-color, var(--slate-300));
+            border-radius: var(--radius); padding: 0.6rem 0.7rem; cursor: pointer; box-shadow: var(--shadow-sm);
+            transition: box-shadow var(--transition), transform var(--transition);
+        }
+        .kanban-card:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+        .kanban-card-title { font-size: 0.875rem; font-weight: 800; color: var(--slate-900); display: flex; justify-content: space-between; gap: 0.4rem; align-items: center; }
+        .kanban-card-sub { font-size: 0.72rem; color: var(--slate-500); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .kanban-card-pills { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.45rem; align-items: center; }
+        .kanban-flag { font-size: 0.62rem; font-weight: 800; border-radius: 9999px; padding: 0.05rem 0.45rem; }
+        .kanban-flag-run { background: #cffafe; color: #0e7490; }
+        .kanban-flag-forced { background: #fef3c7; color: #92400e; }
+        .kanban-empty { font-size: 0.75rem; color: var(--slate-400); font-style: italic; text-align: center; padding: 0.8rem 0; }
     </style>
 </head>
 <body>
@@ -670,6 +703,9 @@
         </div>
         <div class="nav-buttons">
             <span id="syncStatus" class="sync-status"><span class="sync-dot"></span><span id="syncStatusText">Hors ligne</span></span>
+            <button onclick="showKanbanView()" class="btn-secondary">
+                🗂 Kanban
+            </button>
             <button onclick="showGlobalIndicatorsView()" class="btn-secondary">
                 📊 Indicateurs généraux
             </button>
@@ -1039,6 +1075,30 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+
+            <div id="kanbanPanel" class="form-panel hidden">
+                <div class="form-card">
+                    <div class="form-header" style="flex-wrap: wrap;">
+                        <div>
+                            <h2 style="font-size: 1.25rem; font-weight: 700; color: #0f172a;">Kanban de production</h2>
+                            <p style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem;">Où en est chaque robot et chaque station. Cliquez sur une carte pour ouvrir le dossier.</p>
+                        </div>
+                    </div>
+                    <div class="kanban-tools">
+                        <input id="kanbanSearch" type="text" placeholder="Rechercher (n°, client, projet)…" oninput="renderKanban()">
+                        <select id="kanbanType" onchange="renderKanban()">
+                            <option value="all">Robots et stations</option>
+                            <option value="robot">Robots</option>
+                            <option value="station">Stations</option>
+                        </select>
+                        <select id="kanbanProject" onchange="renderKanban()"></select>
+                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem;">
+                            <input id="kanbanShowDone" type="checkbox" onchange="renderKanban()"> Afficher les dossiers terminés
+                        </label>
+                    </div>
+                    <div id="kanbanBoard" class="kanban-board"></div>
                 </div>
             </div>
 
@@ -3015,6 +3075,7 @@
             if (JSON.stringify(elements) === before) return;
             renderSidebarList();
             if (activeElementId && getActiveElement()) renderScanTables();
+            if (!document.getElementById('kanbanPanel').classList.contains('hidden')) renderKanban();
         }
         function startAutoSync() {
             if (syncTimer) clearInterval(syncTimer);
@@ -3165,7 +3226,7 @@
 
         function hideAllPanels() {
             ['robotFormPanel', 'stationFormPanel', 'envoiFormPanel', 'envoisConsultationPanel',
-             'globalIndicatorsPanel', 'scanPanel']
+             'globalIndicatorsPanel', 'kanbanPanel', 'scanPanel']
                 .forEach(id => document.getElementById(id).classList.add('hidden'));
         }
 
@@ -3788,10 +3849,9 @@
         function autoStatus(el) {
             if (!el) return 'CREE';
             if (el.closed) return 'TERMINE';
-            // L'endurance se saisit indépendamment de la MER, mais un robot n'est
-            // prêt à expédier que lorsque les DEUX sont faites. Une endurance
-            // faite sans MER laisse le dossier à son statut d'assemblage.
-            if (el.merValidation && enduranceDone(el)) return 'EXPE';
+            // Endurance terminée (sans capot ET avec capot) -> EXPE ;
+            // MER validée -> ENDURANCE. Le statut suit, il ne bloque rien.
+            if (enduranceDone(el)) return 'EXPE';
             if (el.merValidation) return 'ENDURANCE';
             if (readyForMer(el)) return 'MER';
             const anyScanned = (el.bom || []).some(i => i.scanned);
@@ -4799,6 +4859,8 @@
             collectMerFields(el);
 
             el.merValidation = { operator, date: formatDateTime(), at: Date.now(), durationMin };
+            // Une étape franchie reprend la main sur un statut forcé à la main.
+            el.statusOverride = null;
             el.updatedAt = Date.now();
             renderScanTables();
             renderMerPane();
@@ -5141,12 +5203,11 @@
             // Ce qui manque pour passer en EXPE, sans que rien ne soit bloqué.
             const manque = ENDURANCE_PHASES.filter(ph => !phaseDone(el, ph.key))
                 .map(ph => escapeHtml(ph.label.toLowerCase()) + ' à terminer');
-            if (!el.merValidation) manque.push('la validation MER');
             if (manque.length) {
                 html += `
                     <div class="empty-hint" style="margin-top: 0.25rem;">
-                        Le dossier passera en <strong>EXPE</strong> quand les deux phases d'endurance
-                        seront terminées et la MER validée. Il reste : ${manque.join(', ')}.
+                        Le dossier passera automatiquement en <strong>EXPE</strong> quand les deux phases
+                        d'endurance seront terminées. Il reste : ${manque.join(', ')}.
                     </div>
                 `;
             }
@@ -5287,6 +5348,7 @@
                 phase.doneBy = operator;
                 phase.doneDate = formatDateTime();
                 phase.stateAt = Date.now();
+                if (enduranceDone(cur)) cur.statusOverride = null;
                 touchEndurance(cur);
             });
         }
@@ -5295,7 +5357,7 @@
             const el = getActiveElement();
             if (!el || el.closed || !phaseDone(el, key)) return;
             if (!confirm(`Rouvrir la phase « ${endPhaseLabel(key)} » ?\\n\\nSes pointages sont conservés`
-                + (enduranceDone(el) && el.merValidation ? ', et le dossier repassera au statut ENDURANCE.' : '.'))) return;
+                + (enduranceDone(el) ? ', et le dossier quittera le statut EXPE.' : '.'))) return;
             const phase = ensurePhase(el, key);
             phase.done = false;
             phase.doneBy = '';
@@ -5704,6 +5766,112 @@
             }
 
             box.innerHTML = html;
+        }
+
+        // ---- Vue Kanban ------------------------------------------------------
+        // Une colonne par étape. La colonne suit le statut affiché du dossier
+        // (statut forcé à la main compris), sans rien bloquer.
+        const KANBAN_COLUMNS = ['CREE', 'PROD', 'MER', 'ENDURANCE', 'EXPE', 'TERMINE'];
+
+        function showKanbanView() {
+            activeElementId = null;
+            hideAllPanels();
+            document.getElementById('kanbanPanel').classList.remove('hidden');
+            renderKanban();
+            renderSidebarList();
+        }
+
+        function openFromKanban(id) {
+            selectElement(id);
+        }
+
+        function kanbanCardHtml(el) {
+            let color = '#64748B';
+            if (el.objectType === 'robot' && config && config.robots) {
+                const r = config.robots.find(x => x.code === el.type);
+                if (r && r.color) color = r.color;
+            } else if (el.objectType === 'station') color = el.color || color;
+
+            const bom = (el.bom || []).filter(i => i.category !== 'SAV');
+            const subs = el.subassemblies || [];
+            const checks = allChecks(el);
+            const running = [];
+            subs.forEach(se => runningEntries(rawEntries(se)).forEach(e => running.push(e)));
+            ENDURANCE_PHASES.forEach(ph => runningEntries(phaseEntries(el, ph.key)).forEach(e => running.push(e)));
+            runningEntries(merEntries(el)).forEach(e => running.push(e));
+            const live = running.filter(e => !e.paused);
+
+            const label = el.objectType === 'station' ? el.displayName : (el.displayName || ('N° ' + el.num));
+            return `
+                <div class="kanban-card" style="--card-color: ${color};" onclick="openFromKanban('${escapeHtml(el.id)}')"
+                     title="Ouvrir le dossier ${escapeHtml(label)}">
+                    <div class="kanban-card-title">
+                        <span>${escapeHtml(label)}</span>
+                        <span style="font-size: 0.65rem; font-weight: 700; color: #64748b;">${el.objectType === 'station' ? 'Station' : 'Robot'}</span>
+                    </div>
+                    <div class="kanban-card-sub" title="${escapeHtml(el.client || '')}">${escapeHtml(el.client || '')} · PR${escapeHtml(el.projectNum || '')}</div>
+                    <div class="kanban-card-pills">
+                        <span class="count-pill count-sn" title="Numéros de série">${bom.filter(isItemComplete).length}/${bom.length}</span>
+                        ${subs.length ? `<span class="count-pill count-sub" title="Sous-ensembles">${subs.filter(s => s.done).length}/${subs.length}</span>` : ''}
+                        ${checks.length ? `<span class="count-pill count-chk" title="Points de check-list">${checksDone(checks)}/${checks.length}</span>` : ''}
+                        ${running.length ? `<span class="kanban-flag kanban-flag-run" title="${escapeHtml(running.map(e => e.operator).join(', '))}">⏱ ${live.length ? 'en cours' : 'en pause'}</span>` : ''}
+                        ${el.statusOverride && !el.closed ? '<span class="kanban-flag kanban-flag-forced" title="Statut forcé à la main">forcé</span>' : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderKanban() {
+            const board = document.getElementById('kanbanBoard');
+            if (!board) return;
+            const search = normalizeKeyPart(document.getElementById('kanbanSearch').value);
+            const type = document.getElementById('kanbanType').value;
+            const showDone = document.getElementById('kanbanShowDone').checked;
+
+            const dossiers = elements.filter(el => el && el.objectType !== 'envoi');
+
+            // Liste des projets, gardant le choix en cours.
+            const projSel = document.getElementById('kanbanProject');
+            const prev = projSel.value;
+            const projects = new Map();
+            dossiers.forEach(el => { if (!projects.has(projectKey(el))) projects.set(projectKey(el), el); });
+            projSel.innerHTML = '<option value="">Tous les projets</option>' + [...projects.entries()]
+                .sort((a, b) => String(a[1].projectNum).localeCompare(String(b[1].projectNum)))
+                .map(([k, el]) => `<option value="${escapeHtml(k)}">PR${escapeHtml(el.projectNum || '')} — ${escapeHtml(el.client || '')}</option>`).join('');
+            if (prev && projects.has(prev)) projSel.value = prev;
+            const project = projSel.value;
+
+            const shown = dossiers.filter(el => {
+                if (type !== 'all' && el.objectType !== type) return false;
+                if (project && projectKey(el) !== project) return false;
+                if (search) {
+                    const hay = normalizeKeyPart([el.displayName, el.num, el.client, el.projectNum, 'PR' + el.projectNum].join(' '));
+                    if (hay.indexOf(search) === -1) return false;
+                }
+                return true;
+            });
+
+            const cols = {};
+            KANBAN_COLUMNS.forEach(k => { cols[k] = []; });
+            shown.forEach(el => { const st = computeStatus(el); (cols[st] || cols.CREE).push(el); });
+            // Dans chaque colonne : le dernier mouvement en haut.
+            Object.values(cols).forEach(list => list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+
+            board.innerHTML = KANBAN_COLUMNS.filter(k => k !== 'TERMINE' || showDone).map(k => {
+                const def = STATUS_DEFS[k];
+                const list = cols[k];
+                return `
+                    <div class="kanban-col" style="--col-color: ${def.color};">
+                        <div class="kanban-col-head" title="${escapeHtml(def.desc)}">
+                            <span>${def.label}</span>
+                            <span class="kanban-col-count">${list.length}</span>
+                        </div>
+                        <div class="kanban-col-body">
+                            ${list.length ? list.map(kanbanCardHtml).join('') : '<div class="kanban-empty">Aucun dossier</div>'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
 
         // ---- Indicateurs généraux (tous dossiers) ---------------------------
