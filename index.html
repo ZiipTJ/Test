@@ -688,6 +688,11 @@
         .pick-colhead.full span { background: var(--emerald); color: #fff; }
         .pick-colhead:hover { background: var(--slate-100) !important; }
         .pick-cell { text-align: center; }
+        .pick-done { background: #dcfce7; color: var(--emerald-d); border: 1px solid #bbf7d0; border-radius: 9999px;
+                     font-size: 0.68rem; font-weight: 800; padding: 0.05rem 0.45rem; white-space: nowrap; }
+        .pick-done small { font-weight: 600; opacity: 0.8; }
+        .pick-done:hover:not([disabled]) { background: #fee2e2; color: var(--red-d); border-color: #fecaca; }
+        .pick-table .per { text-align: right; color: var(--slate-600); }
         .pick-cell input { width: 1rem; height: 1rem; cursor: pointer; vertical-align: middle; }
         .pick-preview-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin: 1.2rem 0 0.4rem; }
         .pick-table { margin-top: 0; font-size: 0.8rem; }
@@ -2354,7 +2359,7 @@
         // change la façon de fusionner les données. Un poste resté sur une
         // version plus ancienne que celle qui a écrit le fichier passe en
         // lecture seule au lieu d'écraser des données qu'il ne sait pas lire.
-        const DATA_FORMAT = 7;
+        const DATA_FORMAT = 8;
         let formatWarned = false;
 
         function diskTooRecent(disk) {
@@ -2824,6 +2829,18 @@
             return out;
         }
 
+        // Picking : chaque sous-partie est arbitrée séparément, la plus récente
+        // l'emporte (préparée, ou remise à préparer).
+        function mergePicking(A, B) {
+            const out = {};
+            [A || {}, B || {}].forEach(src => Object.keys(src).forEach(k => {
+                const v = src[k];
+                if (!v) return;
+                if (!out[k] || (v.at || 0) >= (out[k].at || 0)) out[k] = v;
+            }));
+            return out;
+        }
+
         // Champs MER : une valeur saisie l'emporte sur une valeur vide.
         function mergeMerFields(A, B) {
             const map = new Map();
@@ -2872,6 +2889,9 @@
             }
             if (a.merTime || b.merTime) {
                 out.merTime = { entries: mergeEntryLists((a.merTime || {}).entries, (b.merTime || {}).entries) };
+            }
+            if (a.picking || b.picking) {
+                out.picking = mergePicking(a.picking, b.picking);
             }
             if (a.endurance || b.endurance) {
                 out.endurance = mergeEndurance(a.endurance, b.endurance);
@@ -5916,14 +5936,29 @@
                 if (!pickSelection.has(el.id + '|' + part.id) || !pickPartApplies(el, part)) return;
                 pickPartLines(el, part).forEach(l => {
                     const k = (l.location || '') + '|' + l.ref;
-                    if (!map.has(k)) map.set(k, { ref: l.ref, designation: l.designation, location: l.location || '', qty: 0, dests: [] });
+                    if (!map.has(k)) map.set(k, { ref: l.ref, designation: l.designation, location: l.location || '', qty: 0, dests: [], perRobot: new Map() });
                     const m = map.get(k);
-                    m.qty += Number(l.qty) || 0;
+                    const q = Number(l.qty) || 0;
+                    m.qty += q;
+                    m.perRobot.set(el.id, (m.perRobot.get(el.id) || 0) + q);
                     m.dests.push(`${l.qty} → ${el.displayName} · ${part.name}`);
                 });
             }));
+            // Quantité par robot : une seule valeur en général ; plusieurs si
+            // les robots n'ont pas tous les mêmes sous-parties sélectionnées.
+            map.forEach(m => {
+                const vals = [...new Set(m.perRobot.values())].sort((a, b) => a - b);
+                m.perRobotLabel = vals.join(' / ');
+                m.robots = m.perRobot.size;
+            });
             return [...map.values()].sort((a, b) => pickCmpLoc(a.location, b.location) || String(a.ref).localeCompare(String(b.ref)));
         }
+
+        // État « préparé » d'une sous-partie, enregistré dans le dossier.
+        function pickState(el, part) { return (el && el.picking && el.picking[part.id]) || null; }
+        function pickIsDone(el, part) { const st = pickState(el, part); return !!(st && st.done); }
+        // Sélectionnable : concerné, pas encore préparé, dossier non clôturé.
+        function pickSelectable(el, part) { return pickApplies(el, part) && !pickIsDone(el, part) && !el.closed; }
 
         function pickSelectedParts(group, src) {
             const out = [];
@@ -5956,9 +5991,11 @@
             return `
                 <table class="pick-table">
                     <thead><tr>
-                        <th style="width: 16%;">Référence</th>
+                        <th style="width: 15%;">Référence</th>
                         <th>Désignation</th>
-                        <th style="width: 14%;">Emplacement</th>
+                        <th style="width: 12%;">Emplacement</th>
+                        <th style="width: 9%; text-align: right;">Qté / robot</th>
+                        <th style="width: 8%; text-align: right;">Robots</th>
                         <th style="width: 9%; text-align: right;">Qté totale</th>
                     </tr></thead>
                     <tbody>${lines.map(l => `
@@ -5966,6 +6003,8 @@
                             <td class="mono">${escapeHtml(l.ref)}</td>
                             <td>${escapeHtml(l.designation || '')}</td>
                             <td class="mono strong">${escapeHtml(l.location || '—')}</td>
+                            <td class="per">${escapeHtml(l.perRobotLabel)}</td>
+                            <td class="per">× ${l.robots}</td>
                             <td class="qty">${l.qty}</td>
                         </tr>`).join('')}
                     </tbody>
@@ -5985,11 +6024,15 @@
             [...pickSelection].forEach(k => {
                 const [id, pid] = k.split('|');
                 const o = elements.find(x => x.id === id), part = src.parts.find(x => x.id === pid);
-                if (o && part && !pickApplies(o, part) && group.includes(o)) pickSelection.delete(k);
+                // Ce qui a été préparé entre-temps (ici ou sur un autre poste) sort
+                // de la sélection : on ne le prépare pas deux fois.
+                if (o && part && !pickSelectable(o, part) && group.includes(o)) pickSelection.delete(k);
             });
 
             const parts = pickSelectedParts(group, src);
             const lines = pickTableLines(group, src);
+            let remaining = 0;
+            group.forEach(o => useful.forEach(part => { if (pickSelectable(o, part)) remaining++; }));
 
             let html = src.demo ? `<div class="pick-demo"><b>Données fictives</b> — pas encore de section picking dans config.json pour ce type.</div>` : '';
 
@@ -5997,12 +6040,15 @@
                 <div class="pick-top">
                     <div>
                         <h3 class="section-title" style="margin: 0;">Picking · ${group.length} ${kind} ${escapeHtml(el.type || '')} · PR${escapeHtml(el.projectNum || '')}</h3>
-                        <div class="pick-hint">Cochez une case, une ligne (un ${kind === 'robots' ? 'robot' : 'station'}) ou une colonne (une sous-partie pour tous). Rien n'est enregistré.</div>
+                        <div class="pick-hint">Cochez une case, un ${kind === 'robots' ? 'robot' : 'station'} (clic sur son nom) ou une sous-partie pour tous (clic sur la colonne).
+                            Ce qui est déjà préparé n'est plus sélectionnable.</div>
                     </div>
                     <div class="pick-actions">
-                        <span class="pick-count">${parts.length ? `<b>${parts.length}</b> sélectionnée${parts.length > 1 ? 's' : ''} · <b>${lines.length}</b> réf.` : 'Aucune sélection'}</span>
+                        <span class="pick-count">${remaining} restante${remaining > 1 ? 's' : ''} · ${parts.length ? `<b>${parts.length}</b> sélectionnée${parts.length > 1 ? 's' : ''} · <b>${lines.length}</b> réf.` : 'aucune sélection'}</span>
+                        <button type="button" class="btn-gray" onclick="pickSelectAll()" ${remaining ? '' : 'disabled'}>Tout ce qui reste</button>
                         <button type="button" class="btn-gray" onclick="pickClear()" ${parts.length ? '' : 'disabled'}>Tout décocher</button>
-                        <button type="button" class="btn-primary" onclick="pickPrint()" ${parts.length ? '' : 'disabled'}>🖨 Imprimer la feuille</button>
+                        <button type="button" class="btn-blue" onclick="pickPrint()" ${parts.length ? '' : 'disabled'}>🖨 Imprimer</button>
+                        <button type="button" class="btn-primary" onclick="pickMarkDone()" ${parts.length ? '' : 'disabled'}>✓ Marquer préparé</button>
                     </div>
                 </div>`;
 
@@ -6013,9 +6059,10 @@
             }
 
             const colState = part => {
-                const elig = group.filter(o => pickApplies(o, part));
-                const on = elig.filter(o => pickSelection.has(o.id + '|' + part.id)).length;
-                return { elig: elig.length, on };
+                const concerned = group.filter(o => pickApplies(o, part));
+                const done = concerned.filter(o => pickIsDone(o, part)).length;
+                const on = concerned.filter(o => pickSelection.has(o.id + '|' + part.id)).length;
+                return { total: concerned.length, done, on };
             };
 
             html += `
@@ -6025,8 +6072,8 @@
                             <th class="pick-rowhead">${kind === 'robots' ? 'Robot' : 'Station'}</th>
                             ${useful.map(part => {
                                 const c = colState(part);
-                                return `<th class="pick-colhead${c.on && c.on === c.elig ? ' full' : ''}" onclick="pickToggleCol('${escapeHtml(part.id)}')" title="Cocher / décocher pour tous">
-                                    <div>${escapeHtml(part.name)}</div><span>${c.on}/${c.elig}</span></th>`;
+                                return `<th class="pick-colhead${c.done === c.total ? ' full' : ''}" onclick="pickToggleCol('${escapeHtml(part.id)}')" title="Cocher / décocher tout ce qui reste à préparer">
+                                    <div>${escapeHtml(part.name)}</div><span>${c.done}/${c.total} préparé${c.done > 1 ? 's' : ''}</span></th>`;
                             }).join('')}
                         </tr></thead>
                         <tbody>
@@ -6039,6 +6086,13 @@
                                     </th>
                                     ${useful.map(part => {
                                         if (!pickApplies(o, part)) return `<td class="pick-cell na"></td>`;
+                                        if (pickIsDone(o, part)) {
+                                            const st = pickState(o, part);
+                                            return `<td class="pick-cell"><button type="button" class="pick-done" ${o.closed ? 'disabled' : ''}
+                                                onclick="pickUndo('${escapeHtml(o.id)}', '${escapeHtml(part.id)}')"
+                                                title="Préparé par ${escapeHtml(st.by || '')} le ${escapeHtml(st.date || '')} — cliquer pour remettre à préparer">✓ ${escapeHtml(st.by || '')} <small>${escapeHtml(String(st.date || '').slice(0, 5))}</small></button></td>`;
+                                        }
+                                        if (o.closed) return `<td class="pick-cell na"></td>`;
                                         const k = o.id + '|' + part.id;
                                         return `<td class="pick-cell"><input type="checkbox" ${pickSelection.has(k) ? 'checked' : ''}
                                                     onchange="pickToggle('${escapeHtml(k)}', this.checked)" title="${escapeHtml(o.displayName + ' · ' + part.name)}"></td>`;
@@ -6068,7 +6122,8 @@
         function pickToggleAll(id) {
             const el = elements.find(o => o.id === id);
             if (!el) return;
-            const parts = pickingSource(el).parts.filter(p => pickApplies(el, p));
+            const parts = pickingSource(el).parts.filter(p => pickSelectable(el, p));
+            if (!parts.length) return;
             const allOn = parts.every(p => pickSelection.has(id + '|' + p.id));
             parts.forEach(p => { if (allOn) pickSelection.delete(id + '|' + p.id); else pickSelection.add(id + '|' + p.id); });
             renderPickingPane();
@@ -6079,13 +6134,69 @@
             if (!el) return;
             const src = pickingSource(el), part = src.parts.find(p => p.id === partId);
             if (!part) return;
-            const elig = pickingGroup(el).filter(o => pickApplies(o, part));
+            const elig = pickingGroup(el).filter(o => pickSelectable(o, part));
+            if (!elig.length) return;
             const allOn = elig.every(o => pickSelection.has(o.id + '|' + partId));
             elig.forEach(o => { if (allOn) pickSelection.delete(o.id + '|' + partId); else pickSelection.add(o.id + '|' + partId); });
             renderPickingPane();
         }
 
         function pickClear() { pickSelection.clear(); renderPickingPane(); }
+
+        // Tout ce qui reste à préparer dans le groupe.
+        function pickSelectAll() {
+            const el = getActiveElement();
+            if (!el) return;
+            const src = pickingSource(el);
+            pickingGroup(el).forEach(o => src.parts.forEach(part => {
+                if (pickSelectable(o, part)) pickSelection.add(o.id + '|' + part.id);
+            }));
+            renderPickingPane();
+        }
+
+        // La sélection est préparée : trigramme, date, et elle sort de la liste.
+        function pickMarkDone() {
+            const el = getActiveElement();
+            if (!el) return;
+            const src = pickingSource(el), group = pickingGroup(el);
+            const parts = pickSelectedParts(group, src);
+            if (!parts.length) return;
+            askTrigram({
+                title: 'Picking préparé',
+                text: `<strong>${parts.length} sous-partie${parts.length > 1 ? 's' : ''}</strong> ${parts.length > 1 ? 'seront marquées' : 'sera marquée'} préparée${parts.length > 1 ? 's' : ''} à votre nom :<br>`
+                    + escapeHtml(pickSummary(parts).join(' · ')),
+                confirm: '✓ Marquer préparé'
+            }, operator => {
+                const now = Date.now(), date = formatDateTime();
+                const touched = new Set();
+                parts.forEach(({ el: o, part }) => {
+                    const cur = elements.find(x => x.id === o.id);
+                    if (!cur || cur.closed) return;
+                    if (!cur.picking) cur.picking = {};
+                    cur.picking[part.id] = { done: true, by: operator, date, at: now };
+                    touched.add(cur);
+                    pickSelection.delete(o.id + '|' + part.id);
+                });
+                touched.forEach(o => { o.updatedAt = now; });
+                renderPickingPane();
+                renderSidebarList();
+                scheduleSave();
+            });
+        }
+
+        // Annule un « préparé » (erreur de saisie).
+        function pickUndo(id, partId) {
+            const o = elements.find(x => x.id === id);
+            if (!o || o.closed) return;
+            const part = pickingSource(o).parts.find(p => p.id === partId);
+            const st = part && pickState(o, part);
+            if (!st || !st.done) return;
+            if (!confirm(`Remettre « ${part.name} » de ${o.displayName} à préparer ?\n\nPréparé par ${st.by || '--'} le ${st.date || ''}.`)) return;
+            o.picking[partId] = { done: false, at: Date.now() };
+            o.updatedAt = Date.now();
+            renderPickingPane();
+            scheduleSave();
+        }
 
         // Feuille imprimée : A4 paysage, informations en tête de chaque page,
         // numéro de page en pied, une ligne sur deux grisée (lisible en noir
@@ -6127,6 +6238,8 @@
                     .mono { font-family: "Courier New", monospace; }
                     .strong { font-weight: 700; }
                     .qty { text-align: right; font-weight: 700; font-size: 10pt; }
+                    .per { text-align: right; }
+                    th:nth-child(n+4) { text-align: right; }
                 </style></head><body>
                 <div class="info">
                     <h1>${escapeHtml(title)}</h1>
