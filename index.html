@@ -660,27 +660,43 @@
         .sync-dot.err { background: var(--red); }
 
         /* ---- Picking ---- */
-        .pick-demo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.78rem; margin-bottom: 1rem; }
-        .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0.9rem; }
-        .pick-robot { border: 1px solid var(--slate-200); border-radius: var(--radius-lg); overflow: hidden; background: #fff; }
-        .pick-robot.current { box-shadow: 0 0 0 2px var(--blue); }
-        .pick-robot-head { padding: 0.6rem 0.85rem; background: var(--slate-50); border-bottom: 1px solid var(--slate-200);
-                           display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-        .pick-robot-head b { font-size: 0.9rem; }
-        .pick-robot-head .opts { font-family: ui-monospace, monospace; font-size: 0.66rem; color: var(--slate-500); }
-        .pick-part { display: grid; grid-template-columns: 1.4rem 1fr; gap: 0.55rem; align-items: center; padding: 0.5rem 0.85rem;
-                     border-bottom: 1px solid var(--slate-100); font-size: 0.8rem; cursor: pointer; }
-        .pick-part:last-child { border-bottom: none; }
-        .pick-part:hover { background: var(--slate-50); }
-        .pick-part input { width: 1rem; height: 1rem; }
-        .pick-part .meta { font-size: 0.66rem; color: var(--slate-500); }
-        .pick-part.off { cursor: default; color: var(--slate-400); background: repeating-linear-gradient(-45deg, #fff, #fff 6px, var(--slate-50) 6px, var(--slate-50) 12px); }
-        .pick-part.off b { font-weight: 500; text-decoration: line-through; }
-        .pick-bar { position: sticky; bottom: 0; margin-top: 1rem; background: var(--slate-900); color: #fff; border-radius: var(--radius-lg);
-                    padding: 0.7rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; z-index: 2; }
-        .pick-bar span { font-size: 0.82rem; }
-        .pick-zone td { background: var(--slate-100); font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-600); }
-        .pick-dest { font-size: 0.68rem; color: var(--slate-500); }
+        .pick-demo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: var(--radius);
+                     padding: 0.4rem 0.8rem; font-size: 0.75rem; margin-bottom: 0.8rem; }
+        .pick-top { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+                    position: sticky; top: -1.5rem; z-index: 3; background: #fff; padding: 0.6rem 0; margin-bottom: 0.4rem;
+                    border-bottom: 1px solid var(--slate-200); }
+        .pick-hint { font-size: 0.72rem; color: var(--slate-500); margin-top: 0.15rem; }
+        .pick-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .pick-actions button { font-size: 0.78rem; padding: 0.4rem 0.8rem; }
+        .pick-actions button[disabled] { opacity: 0.45; cursor: not-allowed; }
+        .pick-count { font-size: 0.78rem; color: var(--slate-600); margin-right: 0.3rem; }
+        .pick-matrix-wrap { overflow-x: auto; }
+        .pick-matrix { margin-top: 0; font-size: 0.8rem; }
+        .pick-matrix th, .pick-matrix td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--slate-100); }
+        .pick-matrix thead th { position: static; text-transform: none; letter-spacing: 0; }
+        .pick-matrix tbody tr:nth-child(even) { background: var(--slate-50); }
+        .pick-matrix tbody tr.current { background: #eff6ff; }
+        .pick-rowhead { text-align: left; white-space: nowrap; cursor: pointer; background: transparent; color: var(--slate-800);
+                        font-size: 0.8rem; text-transform: none; letter-spacing: 0; font-weight: 500; }
+        .pick-rowhead b { font-weight: 800; }
+        .pick-rowhead span { margin-left: 0.5rem; font-family: ui-monospace, monospace; font-size: 0.66rem; color: var(--slate-400); }
+        tbody .pick-rowhead:hover { color: var(--blue); }
+        .pick-colhead { text-align: center !important; cursor: pointer; min-width: 6.5rem; color: var(--slate-700) !important; }
+        .pick-colhead div { font-weight: 800; font-size: 0.74rem; white-space: normal; line-height: 1.2; }
+        .pick-colhead span { display: inline-block; margin-top: 0.15rem; font-size: 0.64rem; font-weight: 800; color: var(--slate-500);
+                             background: var(--slate-200); border-radius: 9999px; padding: 0 0.4rem; }
+        .pick-colhead.full span { background: var(--emerald); color: #fff; }
+        .pick-colhead:hover { background: var(--slate-100) !important; }
+        .pick-cell { text-align: center; }
+        .pick-cell input { width: 1rem; height: 1rem; cursor: pointer; vertical-align: middle; }
+        .pick-preview-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin: 1.2rem 0 0.4rem; }
+        .pick-table { margin-top: 0; font-size: 0.8rem; }
+        .pick-table th { padding: 0.35rem 0.7rem; }
+        .pick-table td { padding: 0.2rem 0.7rem; line-height: 1.25; }
+        .pick-table tbody tr:nth-child(even) td { background: var(--slate-100); }
+        .pick-table .mono { font-family: ui-monospace, monospace; }
+        .pick-table .strong { font-weight: 800; }
+        .pick-table .qty { text-align: right; font-weight: 800; }
 
         /* ---- Vue Kanban ---- */
         .kanban-tools { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
@@ -5853,7 +5869,6 @@
         };
 
         const pickSelection = new Set();      // "idDossier|idSousPartie", en mémoire seulement
-        let pickTableShown = false;
 
         function pickingSource(el) {
             const isRobot = el.objectType === 'robot';
@@ -5918,35 +5933,43 @@
             return out;
         }
 
-        function pickZone(loc) {
-            const m = /^([A-Z])-/.exec(String(loc || ''));
-            return m ? 'Allée ' + m[1] : 'Hors allées';
+        // Sous-parties utiles au groupe : celles qui concernent au moins un
+        // dossier. Ce qui n'est à préparer pour personne n'apparaît pas.
+        function pickUsefulParts(group, src) {
+            return src.parts.filter(part => group.some(o => pickPartApplies(o, part) && pickPartLines(o, part).length));
         }
 
-        function pickTableHtml(lines, parts) {
-            let zone = null;
-            const rows = lines.map((l, i) => {
-                const z = pickZone(l.location);
-                const head = z !== zone ? `<tr class="pick-zone"><td colspan="6">${escapeHtml(z)}</td></tr>` : '';
-                zone = z;
-                return head + `<tr>
-                    <td style="color:#94a3b8;">${i + 1}</td>
-                    <td style="font-family: ui-monospace, monospace; font-weight: 800;">${escapeHtml(l.location || '—')}</td>
-                    <td style="font-family: ui-monospace, monospace;">${escapeHtml(l.ref)}</td>
-                    <td class="normal-wrap">${escapeHtml(l.designation || '')}<div class="pick-dest">${l.dests.map(escapeHtml).join('<br>')}</div></td>
-                    <td style="text-align:center; font-weight:800;">${l.qty}</td>
-                    <td style="text-align:center;"><span style="display:inline-block; width:1rem; height:1rem; border:1.5px solid #64748b; border-radius:3px;"></span></td>
-                </tr>`;
-            }).join('');
+        function pickApplies(o, part) { return pickPartApplies(o, part) && pickPartLines(o, part).length > 0; }
+
+        // Résumé de la sélection, par sous-partie : « Électrique : 333, 334 ».
+        function pickSummary(parts) {
+            const by = new Map();
+            parts.forEach(({ el, part }) => {
+                if (!by.has(part.name)) by.set(part.name, []);
+                by.get(part.name).push(el.num !== undefined && el.num !== '' ? String(el.num) : el.displayName);
+            });
+            return [...by.entries()].map(([n, list]) => `${n} : ${list.join(', ')}`);
+        }
+
+        // Tableau à 4 colonnes, une ligne par référence et emplacement.
+        function pickTableHtml(lines) {
             return `
-                <table style="margin-top: 0;">
-                    <thead><tr><th>#</th><th>Emplacement</th><th>Référence</th><th class="normal-wrap">Désignation / destination</th><th style="text-align:center;">Qté</th><th style="text-align:center;">Pris</th></tr></thead>
-                    <tbody>${rows}</tbody>
-                </table>
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.3rem 1.2rem; margin-top: 0.9rem; padding: 0 0.9rem 0.9rem; font-size: 0.78rem;">
-                    ${parts.map(p => `<div style="border-bottom: 1px dotted #94a3b8; padding: 0.35rem 0;"><b>${escapeHtml(p.el.displayName)} · ${escapeHtml(p.part.name)}</b> — bac n° ________</div>`).join('')}
-                    <div style="border-bottom: 1px dotted #94a3b8; padding: 0.35rem 0;">Préparé par : ______ &nbsp; le ____ / ____ / ______</div>
-                </div>`;
+                <table class="pick-table">
+                    <thead><tr>
+                        <th style="width: 16%;">Référence</th>
+                        <th>Désignation</th>
+                        <th style="width: 14%;">Emplacement</th>
+                        <th style="width: 9%; text-align: right;">Qté totale</th>
+                    </tr></thead>
+                    <tbody>${lines.map(l => `
+                        <tr title="${escapeHtml(l.dests.join(' | '))}">
+                            <td class="mono">${escapeHtml(l.ref)}</td>
+                            <td>${escapeHtml(l.designation || '')}</td>
+                            <td class="mono strong">${escapeHtml(l.location || '—')}</td>
+                            <td class="qty">${l.qty}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>`;
         }
 
         function renderPickingPane() {
@@ -5955,67 +5978,84 @@
             if (!box || !el) return;
             const src = pickingSource(el);
             const group = pickingGroup(el);
+            const useful = pickUsefulParts(group, src);
             const kind = el.objectType === 'station' ? 'stations' : 'robots';
 
-            let html = '';
-            if (src.demo) {
-                html += `<div class="pick-demo"><b>Données fictives.</b> La configuration ne contient pas encore de section
-                    picking pour ce type : les sous-parties ci-dessous sont un exemple.</div>`;
-            }
-            html += `
-                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap; margin-bottom: 0.75rem;">
-                    <h3 class="section-title">Picking — ${group.length} ${kind} ${escapeHtml(el.type || '')} du projet PR${escapeHtml(el.projectNum || '')}</h3>
-                    <span style="font-size:0.72rem; color:#64748b;">Commun à tous les ${kind} de ce type du projet. Rien n'est enregistré.</span>
-                </div>
-                <div class="pick-grid">
-                    ${group.map(o => `
-                        <div class="pick-robot${o.id === el.id ? ' current' : ''}">
-                            <div class="pick-robot-head">
-                                <div>
-                                    <b>${escapeHtml(o.displayName)}</b>
-                                    ${o.objectType === 'robot' ? `<div class="opts">${escapeHtml([o.top && o.top.abbr ? 'Top ' + o.top.abbr : '', ...(o.optionsList || [])].filter(Boolean).join(' · ') || 'sans option')}</div>` : ''}
-                                </div>
-                                <button type="button" class="btn-mini" onclick="pickToggleAll('${escapeHtml(o.id)}')">Tout</button>
-                            </div>
-                            ${src.parts.map(part => {
-                                if (!pickPartApplies(o, part)) return `
-                                    <div class="pick-part off"><span></span><div><b>${escapeHtml(part.name)}</b>
-                                        <div class="meta">Non concerné — condition ${escapeHtml(part.option)}</div></div></div>`;
-                                const n = pickPartLines(o, part).length, all = (part.lines || []).length;
-                                const k = o.id + '|' + part.id;
-                                return `
-                                    <label class="pick-part">
-                                        <input type="checkbox" ${pickSelection.has(k) ? 'checked' : ''} onchange="pickToggle('${escapeHtml(k)}', this.checked)">
-                                        <div><b>${escapeHtml(part.name)}</b>
-                                            <div class="meta">${n} ligne${n > 1 ? 's' : ''}${all !== n ? ` (${all - n} exclue${all - n > 1 ? 's' : ''} par condition)` : ''}</div></div>
-                                    </label>`;
-                            }).join('')}
-                        </div>`).join('')}
-                </div>
-            `;
+            // On ne garde sélectionné que ce qui existe encore.
+            [...pickSelection].forEach(k => {
+                const [id, pid] = k.split('|');
+                const o = elements.find(x => x.id === id), part = src.parts.find(x => x.id === pid);
+                if (o && part && !pickApplies(o, part) && group.includes(o)) pickSelection.delete(k);
+            });
 
             const parts = pickSelectedParts(group, src);
-            html += `
-                <div class="pick-bar">
-                    <span>${parts.length ? `${parts.length} sous-partie${parts.length > 1 ? 's' : ''} sélectionnée${parts.length > 1 ? 's' : ''}` : 'Cochez les sous-parties à préparer ensemble'}</span>
-                    <div style="display:flex; gap:0.5rem;">
-                        <button type="button" class="btn-gray" onclick="pickClear()">Tout décocher</button>
-                        <button type="button" class="btn-blue" onclick="pickGenerate()" ${parts.length ? '' : 'disabled'}>Générer le tableau de picking</button>
-                    </div>
-                </div>
-            `;
+            const lines = pickTableLines(group, src);
 
-            if (pickTableShown && parts.length) {
-                const lines = pickTableLines(group, src);
-                html += `
-                    <div style="margin-top: 1.25rem;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap: 1rem; flex-wrap: wrap;">
-                            <h3 class="section-title">Tableau de picking — ${lines.length} ligne${lines.length > 1 ? 's' : ''}, triées par emplacement</h3>
-                            <button type="button" class="btn-primary" onclick="pickPrint()">🖨 Imprimer</button>
-                        </div>
-                        <div class="table-wrap">${pickTableHtml(lines, parts)}</div>
+            let html = src.demo ? `<div class="pick-demo"><b>Données fictives</b> — pas encore de section picking dans config.json pour ce type.</div>` : '';
+
+            html += `
+                <div class="pick-top">
+                    <div>
+                        <h3 class="section-title" style="margin: 0;">Picking · ${group.length} ${kind} ${escapeHtml(el.type || '')} · PR${escapeHtml(el.projectNum || '')}</h3>
+                        <div class="pick-hint">Cochez une case, une ligne (un ${kind === 'robots' ? 'robot' : 'station'}) ou une colonne (une sous-partie pour tous). Rien n'est enregistré.</div>
                     </div>
-                `;
+                    <div class="pick-actions">
+                        <span class="pick-count">${parts.length ? `<b>${parts.length}</b> sélectionnée${parts.length > 1 ? 's' : ''} · <b>${lines.length}</b> réf.` : 'Aucune sélection'}</span>
+                        <button type="button" class="btn-gray" onclick="pickClear()" ${parts.length ? '' : 'disabled'}>Tout décocher</button>
+                        <button type="button" class="btn-primary" onclick="pickPrint()" ${parts.length ? '' : 'disabled'}>🖨 Imprimer la feuille</button>
+                    </div>
+                </div>`;
+
+            if (!useful.length) {
+                html += `<div class="empty-hint">Rien à préparer pour ces ${kind}.</div>`;
+                box.innerHTML = html;
+                return;
+            }
+
+            const colState = part => {
+                const elig = group.filter(o => pickApplies(o, part));
+                const on = elig.filter(o => pickSelection.has(o.id + '|' + part.id)).length;
+                return { elig: elig.length, on };
+            };
+
+            html += `
+                <div class="table-wrap pick-matrix-wrap">
+                    <table class="pick-matrix">
+                        <thead><tr>
+                            <th class="pick-rowhead">${kind === 'robots' ? 'Robot' : 'Station'}</th>
+                            ${useful.map(part => {
+                                const c = colState(part);
+                                return `<th class="pick-colhead${c.on && c.on === c.elig ? ' full' : ''}" onclick="pickToggleCol('${escapeHtml(part.id)}')" title="Cocher / décocher pour tous">
+                                    <div>${escapeHtml(part.name)}</div><span>${c.on}/${c.elig}</span></th>`;
+                            }).join('')}
+                        </tr></thead>
+                        <tbody>
+                            ${group.map(o => {
+                                const opts = o.objectType === 'robot'
+                                    ? [o.top && o.top.abbr ? 'Top ' + o.top.abbr : '', ...(o.optionsList || [])].filter(Boolean).join(' · ') : '';
+                                return `<tr class="${o.id === el.id ? 'current' : ''}">
+                                    <th class="pick-rowhead" onclick="pickToggleAll('${escapeHtml(o.id)}')" title="Cocher / décocher tout ce ${kind === 'robots' ? 'robot' : 'cette station'}">
+                                        <b>${escapeHtml(o.displayName)}</b>${opts ? `<span>${escapeHtml(opts)}</span>` : ''}
+                                    </th>
+                                    ${useful.map(part => {
+                                        if (!pickApplies(o, part)) return `<td class="pick-cell na"></td>`;
+                                        const k = o.id + '|' + part.id;
+                                        return `<td class="pick-cell"><input type="checkbox" ${pickSelection.has(k) ? 'checked' : ''}
+                                                    onchange="pickToggle('${escapeHtml(k)}', this.checked)" title="${escapeHtml(o.displayName + ' · ' + part.name)}"></td>`;
+                                    }).join('')}
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+
+            if (parts.length) {
+                html += `
+                    <div class="pick-preview-head">
+                        <h3 class="section-title" style="margin: 0;">Aperçu de la feuille — triée par emplacement</h3>
+                        <span class="pick-hint">${escapeHtml(pickSummary(parts).join(' · '))}</span>
+                    </div>
+                    <div class="table-wrap">${pickTableHtml(lines)}</div>`;
             }
             box.innerHTML = html;
         }
@@ -6028,45 +6068,73 @@
         function pickToggleAll(id) {
             const el = elements.find(o => o.id === id);
             if (!el) return;
-            const parts = pickingSource(el).parts.filter(p => pickPartApplies(el, p));
+            const parts = pickingSource(el).parts.filter(p => pickApplies(el, p));
             const allOn = parts.every(p => pickSelection.has(id + '|' + p.id));
             parts.forEach(p => { if (allOn) pickSelection.delete(id + '|' + p.id); else pickSelection.add(id + '|' + p.id); });
             renderPickingPane();
         }
 
-        function pickClear() { pickSelection.clear(); pickTableShown = false; renderPickingPane(); }
-
-        function pickGenerate() {
-            pickTableShown = true;
+        function pickToggleCol(partId) {
+            const el = getActiveElement();
+            if (!el) return;
+            const src = pickingSource(el), part = src.parts.find(p => p.id === partId);
+            if (!part) return;
+            const elig = pickingGroup(el).filter(o => pickApplies(o, part));
+            const allOn = elig.every(o => pickSelection.has(o.id + '|' + partId));
+            elig.forEach(o => { if (allOn) pickSelection.delete(o.id + '|' + partId); else pickSelection.add(o.id + '|' + partId); });
             renderPickingPane();
-            const t = document.querySelector('#pickContent .table-wrap');
-            if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
+        function pickClear() { pickSelection.clear(); renderPickingPane(); }
+
+        // Feuille imprimée : A4 paysage, informations en tête de chaque page,
+        // numéro de page en pied, une ligne sur deux grisée (lisible en noir
+        // et blanc), lignes les plus basses possible.
         function pickPrint() {
             const el = getActiveElement();
             if (!el) return;
             const src = pickingSource(el), group = pickingGroup(el);
             const parts = pickSelectedParts(group, src);
+            if (!parts.length) return;
             const lines = pickTableLines(group, src);
+            const cssText = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+            const title = `Picking PR${el.projectNum || ''} — ${el.client || ''} — ${el.type || ''}`;
+            const edited = 'Édité le ' + formatDateTime();
             const w = window.open('', '_blank');
-            if (!w) { alert("Autorisez les fenêtres surgissantes pour imprimer le tableau de picking."); return; }
+            if (!w) { alert("Autorisez les fenêtres surgissantes pour imprimer la feuille de picking."); return; }
             w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
-                <title>Picking PR${escapeHtml(el.projectNum || '')}</title>
+                <title>${escapeHtml(title)}</title>
                 <style>
-                    @page { size: A4; margin: 12mm; }
-                    body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; font-size: 9.5pt; }
-                    h1 { font-size: 15pt; margin: 0; } .sub { color: #475569; font-size: 8.5pt; margin: 2px 0 10px; }
+                    @page {
+                        size: A4 landscape; margin: 14mm 10mm 12mm;
+                        @top-left { content: ${cssText(title)}; font: 700 8pt Arial, sans-serif; }
+                        @top-right { content: ${cssText(edited)}; font: 8pt Arial, sans-serif; }
+                        @bottom-center { content: "Page " counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; }
+                    }
+                    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    body { font-family: Arial, Helvetica, sans-serif; color: #000; margin: 0; font-size: 9pt; }
+                    .info { border: 1.5px solid #000; padding: 5px 8px; margin-bottom: 6px; display: grid;
+                            grid-template-columns: 1fr auto; gap: 2px 16px; font-size: 8.5pt; }
+                    .info h1 { font-size: 12pt; margin: 0; grid-column: 1 / -1; }
+                    .info .parts { grid-column: 1 / -1; }
+                    .sign { white-space: nowrap; }
                     table { width: 100%; border-collapse: collapse; }
-                    th { background: #f1f5f9; text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #475569; padding: 4px 6px; border: 1px solid #cbd5e1; }
-                    td { padding: 5px 6px; border: 1px solid #cbd5e1; vertical-align: top; }
-                    .pick-zone td { background: #e2e8f0; font-weight: 800; font-size: 7.5pt; text-transform: uppercase; }
-                    .pick-dest { font-size: 7.5pt; color: #475569; }
+                    thead { display: table-header-group; }
+                    th { background: #000; color: #fff; text-align: left; font-size: 8pt; padding: 3px 6px; }
+                    td { padding: 1.5px 6px; border-bottom: 0.5px solid #999; line-height: 1.2; }
+                    tbody tr:nth-child(even) td { background: #d9d9d9; }
                     tr { break-inside: avoid; }
+                    .mono { font-family: "Courier New", monospace; }
+                    .strong { font-weight: 700; }
+                    .qty { text-align: right; font-weight: 700; font-size: 10pt; }
                 </style></head><body>
-                <h1>Picking — PR${escapeHtml(el.projectNum || '')} ${escapeHtml(el.client || '')}</h1>
-                <div class="sub">Édité le ${escapeHtml(formatDateTime())} · ${lines.length} lignes · ${parts.length} sous-parties${src.demo ? ' · DONNÉES FICTIVES' : ''}</div>
-                ${pickTableHtml(lines, parts)}
+                <div class="info">
+                    <h1>${escapeHtml(title)}</h1>
+                    <div>${group.length} ${el.objectType === 'station' ? 'stations' : 'robots'} dans le projet · ${parts.length} sous-parties · ${lines.length} références${src.demo ? ' · <b>DONNÉES FICTIVES</b>' : ''}</div>
+                    <div class="sign">Préparé par : ________ &nbsp; Bac(s) : ________________</div>
+                    <div class="parts">${pickSummary(parts).map(escapeHtml).join(' &nbsp;·&nbsp; ')}</div>
+                </div>
+                ${pickTableHtml(lines)}
                 </body></html>`);
             w.document.close();
             w.focus();
