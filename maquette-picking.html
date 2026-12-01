@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette Picking</title>
+<style>
+    :root {
+        --slate-900:#0f172a; --slate-800:#1e293b; --slate-700:#334155; --slate-600:#475569; --slate-500:#64748b;
+        --slate-400:#94a3b8; --slate-300:#cbd5e1; --slate-200:#e2e8f0; --slate-100:#f1f5f9; --slate-50:#f8fafc;
+        --emerald:#10b981; --emerald-d:#059669; --blue:#2563eb; --blue-d:#1d4ed8; --amber:#f59e0b; --violet:#7c3aed;
+        --radius:0.5rem; --radius-lg:0.75rem;
+        --shadow-sm:0 1px 2px rgba(15,23,42,0.06); --shadow:0 2px 8px -2px rgba(15,23,42,0.12); --shadow-lg:0 12px 28px -8px rgba(15,23,42,0.25);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--slate-50); color: var(--slate-800); }
+    nav { background: linear-gradient(120deg, #0f172a, #1a2842); color: #fff; padding: 0.9rem 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    nav h1 { font-size: 1.1rem; }
+    .proto-tag { background: #fde68a; color: #92400e; font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 9999px; letter-spacing: 0.04em; }
+    main { max-width: 1250px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    button { cursor: pointer; font-weight: 600; font-size: 0.85rem; padding: 0.5rem 1rem; border-radius: var(--radius); border: 1px solid transparent; }
+    .btn-primary { background: var(--emerald); color: #fff; } .btn-primary:hover { background: var(--emerald-d); }
+    .btn-blue { background: var(--blue); color: #fff; } .btn-blue:hover { background: var(--blue-d); }
+    .btn-gray { background: var(--slate-200); color: var(--slate-700); } .btn-gray:hover { background: var(--slate-300); }
+    button[disabled] { opacity: 0.45; cursor: not-allowed; }
+    .card { background: #fff; border: 1px solid var(--slate-200); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 1.4rem; margin-bottom: 1.25rem; }
+    .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .head h2 { font-size: 1.15rem; }
+    .muted { color: var(--slate-500); font-size: 0.78rem; margin-top: 0.2rem; }
+    .tabs { display: flex; gap: 0.4rem; border-bottom: 1px solid var(--slate-200); margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .tab { background: transparent; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: var(--slate-500); font-weight: 700; padding: 0.6rem 0.9rem; }
+    .tab.active { color: var(--slate-900); border-bottom-color: var(--blue); }
+
+    .summary { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+    .pill { font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 9999px; }
+    .pill-todo { background: var(--slate-100); color: var(--slate-600); }
+    .pill-run { background: #ede9fe; color: var(--violet); }
+    .pill-done { background: #dcfce7; color: var(--emerald-d); }
+
+    .robots { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
+    .robot { border: 1px solid var(--slate-200); border-radius: var(--radius-lg); overflow: hidden; background: #fff; }
+    .robot-head { padding: 0.7rem 0.9rem; background: var(--slate-50); border-bottom: 1px solid var(--slate-200); border-left: 5px solid #FFC000; }
+    .robot-head b { font-size: 0.95rem; }
+    .robot-head .opts { font-family: ui-monospace, monospace; font-size: 0.68rem; color: var(--slate-500); margin-top: 0.15rem; }
+    .part { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: 0.6rem; align-items: center; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--slate-100); font-size: 0.82rem; }
+    .part:last-child { border-bottom: none; }
+    .part input { width: 1.05rem; height: 1.05rem; }
+    .part .name { font-weight: 700; }
+    .part .meta { font-size: 0.68rem; color: var(--slate-500); margin-top: 0.1rem; }
+    .part.excluded { color: var(--slate-400); background: repeating-linear-gradient(-45deg, #fff, #fff 6px, var(--slate-50) 6px, var(--slate-50) 12px); }
+    .part.excluded .name { font-weight: 500; text-decoration: line-through; }
+    .bac { font-family: ui-monospace, monospace; font-weight: 800; background: #ecfdf5; color: var(--emerald-d); border: 1px solid #a7f3d0; border-radius: 0.35rem; padding: 0.05rem 0.4rem; font-size: 0.72rem; }
+
+    .actionbar { position: sticky; bottom: 0; background: var(--slate-900); color: #fff; border-radius: var(--radius-lg); padding: 0.8rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; box-shadow: var(--shadow-lg); margin-top: 1rem; }
+    .actionbar span { font-size: 0.85rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th { text-align: left; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--slate-500); background: var(--slate-50); padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--slate-200); }
+    td { padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--slate-100); vertical-align: top; }
+    .mono { font-family: ui-monospace, monospace; }
+    .wrap { border: 1px solid var(--slate-200); border-radius: var(--radius-lg); overflow: hidden; }
+
+    pre { background: var(--slate-900); color: #e2e8f0; padding: 1rem; border-radius: var(--radius); font-size: 0.74rem; overflow-x: auto; line-height: 1.5; }
+    .note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: var(--radius); padding: 0.7rem 0.9rem; font-size: 0.8rem; margin-bottom: 1rem; }
+
+    .modal { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .modal-box { background: #fff; border-radius: var(--radius-lg); width: 100%; max-width: 900px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); overflow: hidden; }
+    .modal-head { background: var(--slate-900); color: #fff; padding: 0.9rem 1.3rem; }
+    .modal-body { padding: 1.2rem 1.3rem; overflow-y: auto; }
+    .modal-foot { padding: 0.8rem 1.3rem; background: var(--slate-50); border-top: 1px solid var(--slate-200); display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
+    .hidden { display: none !important; }
+    label { font-size: 0.78rem; font-weight: 700; color: var(--slate-700); }
+    input[type=text] { border: 1px solid var(--slate-300); border-radius: var(--radius); padding: 0.4rem 0.6rem; font-size: 0.85rem; }
+
+    /* Feuille imprimable */
+    .sheet { border: 1px solid var(--slate-300); border-radius: var(--radius); padding: 1rem 1.1rem; }
+    .sheet h3 { font-size: 1.05rem; } .sheet .sub { font-size: 0.75rem; color: var(--slate-500); margin: 0.15rem 0 0.8rem; }
+    .sheet .loc { font-weight: 800; white-space: nowrap; }
+    .sheet .box { width: 1.1rem; height: 1.1rem; border: 1.5px solid var(--slate-500); border-radius: 3px; display: inline-block; }
+    .sheet .dest { font-size: 0.7rem; color: var(--slate-600); }
+    .sheet .bacs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.4rem 1.2rem; margin-top: 1rem; font-size: 0.78rem; }
+    .sheet .bacs div { border-bottom: 1px dotted var(--slate-400); padding: 0.35rem 0; }
+    .zone-row td { background: var(--slate-100); font-weight: 800; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-600); }
+    @media print {
+        body * { visibility: hidden; }
+        #sheetPrint, #sheetPrint * { visibility: visible; }
+        #sheetPrint { position: absolute; left: 0; top: 0; width: 100%; border: none; }
+    }
+</style>
+</head>
+<body>
+<nav>
+    <h1>Suivi S/N Production SMR</h1>
+    <span class="proto-tag">MAQUETTE — DONNÉES FICTIVES</span>
+</nav>
+
+<main>
+    <div class="card">
+        <div class="head">
+            <div>
+                <h2>PR2507871 — ZF HANNOVRE</h2>
+                <div class="muted">3 robots Sherpa BI · le picking est créé automatiquement avec le projet, à partir de config.json</div>
+            </div>
+            <div class="summary" id="summary"></div>
+        </div>
+        <div class="tabs">
+            <button class="tab active" data-tab="prep" onclick="setTab('prep')">Préparation</button>
+            <button class="tab" data-tab="sheets" onclick="setTab('sheets')">Feuilles de picking</button>
+            <button class="tab" data-tab="config" onclick="setTab('config')">Ce qu'on met dans config.json</button>
+        </div>
+
+        <div id="tab-prep">
+            <div class="note">Cochez les sous-parties à préparer ensemble, sur un ou plusieurs robots, puis générez la feuille.
+                Les sous-parties barrées ne concernent pas ce robot : leur condition n'est pas remplie (option non prise).</div>
+            <div class="robots" id="robots"></div>
+            <div class="actionbar">
+                <span id="selInfo">Aucune sous-partie sélectionnée</span>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button class="btn-gray" onclick="clearSel()">Tout décocher</button>
+                    <button class="btn-blue" id="btnGen" onclick="generateSheet()" disabled>🖨 Générer la feuille de picking</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-sheets" class="hidden"></div>
+
+        <div id="tab-config" class="hidden">
+            <p class="muted" style="margin-bottom: 0.8rem;">Exemple de section à ajouter à config.json. Les conditions s'écrivent comme pour la nomenclature :
+                options (<span class="mono">LIDAR_AR</span>), top (<span class="mono">TOP_LB</span>), <span class="mono">AND</span>, <span class="mono">OR</span>, <span class="mono">NOT</span>.
+                Une condition peut porter sur une sous-partie entière ou sur une seule ligne.</p>
+            <pre id="cfgView"></pre>
+        </div>
+    </div>
+</main>
+
+<!-- Feuille de picking -->
+<div id="sheetModal" class="modal hidden">
+    <div class="modal-box">
+        <div class="modal-head"><b id="sheetTitle">Feuille de picking</b></div>
+        <div class="modal-body"><div id="sheetPrint" class="sheet"></div></div>
+        <div class="modal-foot">
+            <button class="btn-gray" onclick="closeSheet()">Fermer</button>
+            <button class="btn-gray" onclick="window.print()">🖨 Imprimer</button>
+            <button class="btn-primary" id="btnDoneFromSheet" onclick="openDone(currentSheetId)">✓ Picking fait — saisir les bacs</button>
+        </div>
+    </div>
+</div>
+
+<!-- Clôture : trigramme et bacs -->
+<div id="doneModal" class="modal hidden">
+    <div class="modal-box" style="max-width: 560px;">
+        <div class="modal-head"><b>Picking fait — dans quels bacs ?</b></div>
+        <div class="modal-body">
+            <div style="margin-bottom: 1rem;">
+                <label>* Trigramme</label><br>
+                <input id="doneOp" type="text" maxlength="3" style="width: 6rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.15em; text-align: center;">
+            </div>
+            <table id="doneTable"></table>
+        </div>
+        <div class="modal-foot">
+            <button class="btn-gray" onclick="document.getElementById('doneModal').classList.add('hidden')">Annuler</button>
+            <button class="btn-primary" onclick="confirmDone()">Valider</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+//  DONNÉES FICTIVES
+// ---------------------------------------------------------------------------
+// Ce que fournirait config.json : les sous-parties à préparer par type de
+// robot, avec leurs lignes (référence, quantité, emplacement) et d'éventuelles
+// conditions, sur la sous-partie ou sur une ligne.
+const CONFIG = {
+  picking_locations: {
+    "A-01-1": "Allée A, travée 01, niveau 1", "A-01-3": "Allée A, travée 01, niveau 3",
+    "A-04-2": "Allée A, travée 04, niveau 2", "B-02-1": "Allée B, travée 02, niveau 1",
+    "B-07-4": "Allée B, travée 07, niveau 4", "C-03-2": "Allée C, travée 03, niveau 2",
+    "C-05-1": "Allée C, travée 05, niveau 1", "D-01-2": "Allée D, travée 01, niveau 2",
+    "MAG-VIS": "Magasin visserie (rack)"
+  },
+  robot_picking: {
+    BI: [
+      { id: "PK_CHASSIS", name: "Châssis", subassembly: "SE_CHASSIS", lines: [
+        { ref: "SHE-1000201", designation: "Profilé châssis 1200",      qty: 2, location: "C-05-1" },
+        { ref: "SHE-1000310", designation: "Équerre de renfort",        qty: 4, location: "A-04-2" },
+        { ref: "VIS-M8x20",   designation: "Vis CHC M8x20",             qty: 24, location: "MAG-VIS" },
+        { ref: "SHE-1000412", designation: "Tresse de masse 300 mm",    qty: 2, location: "A-01-3" } ] },
+      { id: "PK_MOTEURS", name: "Motorisation", subassembly: "SE_MOTEURS", lines: [
+        { ref: "SHE-2001001", designation: "Motoréducteur 400 W",       qty: 2, location: "D-01-2" },
+        { ref: "SHE-2001050", designation: "Roue motrice Ø200",          qty: 2, location: "B-07-4" },
+        { ref: "SHE-2001120", designation: "Variateur",                 qty: 2, location: "B-02-1" },
+        { ref: "VIS-M8x20",   designation: "Vis CHC M8x20",             qty: 8, location: "MAG-VIS" } ] },
+      { id: "PK_ELEC", name: "Électrique", subassembly: "ELEC", lines: [
+        { ref: "SHE-0020400", designation: "Batterie 48 V",             qty: 2, location: "D-01-2" },
+        { ref: "SHE-3000101", designation: "Faisceau principal",        qty: 1, location: "A-01-1" },
+        { ref: "SHE-3000220", designation: "NanoScan 3",                qty: 2, location: "C-03-2" },
+        { ref: "SHE-3000221", designation: "NanoScan 3 — 3e capteur",   qty: 1, location: "C-03-2", option: "LIDAR_AR" } ] },
+      { id: "PK_TOP_LB", name: "Top LB (levage)", subassembly: "TOP", option: "TOP_LB", lines: [
+        { ref: "SHE-4000010", designation: "Vérin de levage",           qty: 1, location: "B-07-4" },
+        { ref: "SHE-4000030", designation: "Plateau LB",                qty: 1, location: "C-05-1" } ] },
+      { id: "PK_KIT_LIDAR", name: "Kit LiDAR arrière", subassembly: "ELEC", option: "LIDAR_AR", lines: [
+        { ref: "SHE-3000300", designation: "Support LiDAR arrière",     qty: 1, location: "A-04-2" },
+        { ref: "SHE-3000301", designation: "Câble LiDAR 5 m",           qty: 1, location: "A-01-1" } ] }
+    ]
+  }
+};
+
+// Le projet : 3 robots, options différentes.
+const ROBOTS = [
+  { id: "R1", name: "BI LB 333", tokens: ["TOP_LB", "LIDAR_AR"], opts: "Top LB · LiDAR arrière" },
+  { id: "R2", name: "BI LB 334", tokens: ["TOP_LB"],             opts: "Top LB" },
+  { id: "R3", name: "BI P 335",  tokens: [],                     opts: "Plateau fixe" }
+];
+
+// État du picking (dans l'appli, il serait dans data.json, avec le dossier).
+// Une sous-partie : à préparer → feuille imprimée (en cours) → faite (bac).
+const STATE = {};
+let sheets = [];
+let currentSheetId = null;
+
+function evalCond(cond, tokens) {
+  if (!cond) return true;
+  let expr = cond.replace(/[A-Z0-9_]+/g, m => (m === "OR" || m === "AND" || m === "NOT") ? m : (tokens.includes(m) ? "true" : "false"));
+  expr = expr.replace(/\bOR\b/g, "||").replace(/\bAND\b/g, "&&").replace(/\bNOT\b/g, "!");
+  try { return Function(`return (${expr});`)(); } catch (e) { return false; }
+}
+function key(r, p) { return r + "|" + p; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+// Pré-remplissage : une sous-partie déjà faite, une feuille déjà en cours.
+ROBOTS.forEach(r => CONFIG.robot_picking.BI.forEach(p => { STATE[key(r.id, p.id)] = { status: "todo", sel: false }; }));
+Object.assign(STATE[key("R1", "PK_CHASSIS")], { status: "done", bac: "BAC-12", by: "LMI", date: "28/11/2026 14:05" });
+Object.assign(STATE[key("R2", "PK_CHASSIS")], { status: "run", sheet: "FP-0001" });
+Object.assign(STATE[key("R3", "PK_CHASSIS")], { status: "run", sheet: "FP-0001" });
+sheets.push({ id: "FP-0001", date: "01/12/2026 08:12", parts: [["R2", "PK_CHASSIS"], ["R3", "PK_CHASSIS"]], done: false });
+
+function partLines(robot, part) {
+  return part.lines.filter(l => evalCond(l.option, robot.tokens));
+}
+
+// ---------------------------------------------------------------------------
+//  ALGO DE TRI — provisoire, à remplacer par le vôtre.
+//  Ici : par allée, puis travée, en serpentin (une allée sur deux parcourue
+//  en sens inverse), puis niveau. Les emplacements hors allée (magasin
+//  visserie…) passent en dernier.
+// ---------------------------------------------------------------------------
+function locSortKey(loc) {
+  const m = /^([A-Z])-(\d+)-(\d+)$/.exec(loc);
+  if (!m) return [99, 0, 0, loc];
+  const aisle = m[1].charCodeAt(0) - 65, bay = +m[2], level = +m[3];
+  return [aisle, aisle % 2 ? -bay : bay, level, loc];
+}
+function cmpLoc(a, b) {
+  const x = locSortKey(a), y = locSortKey(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return String(x[3]).localeCompare(String(y[3]));
+}
+
+// ---------------------------------------------------------------------------
+//  AFFICHAGE
+// ---------------------------------------------------------------------------
+function render() {
+  let todo = 0, run = 0, done = 0;
+  document.getElementById("robots").innerHTML = ROBOTS.map(r => {
+    const rows = CONFIG.robot_picking.BI.map(p => {
+      const applies = evalCond(p.option, r.tokens);
+      const st = STATE[key(r.id, p.id)];
+      if (!applies) return `
+        <div class="part excluded"><span></span>
+          <div><div class="name">${esc(p.name)}</div><div class="meta">Non concerné — condition ${esc(p.option)} non remplie</div></div><span></span></div>`;
+      const n = partLines(r, p).length;
+      if (st.status === "todo") todo++; else if (st.status === "run") run++; else done++;
+      const right = st.status === "done" ? `<span class="pill pill-done">✓ Fait</span>`
+                  : st.status === "run" ? `<span class="pill pill-run" title="Feuille ${st.sheet} imprimée">${st.sheet}</span>`
+                  : `<span class="pill pill-todo">À préparer</span>`;
+      const meta = st.status === "done" ? `Bac <span class="bac">${esc(st.bac)}</span> · ${esc(st.by)} · ${esc(st.date)}`
+                 : st.status === "run" ? `Feuille ${esc(st.sheet)} en cours de préparation`
+                 : `${n} ligne${n > 1 ? "s" : ""}${p.lines.length !== n ? ` (${p.lines.length - n} exclue${p.lines.length - n > 1 ? "s" : ""} par condition)` : ""}`;
+      return `
+        <label class="part">
+          <input type="checkbox" ${st.sel ? "checked" : ""} ${st.status !== "todo" ? "disabled" : ""} onchange="toggleSel('${r.id}','${p.id}',this.checked)">
+          <div><div class="name">${esc(p.name)}</div><div class="meta">${meta}</div></div>
+          ${right}
+        </label>`;
+    }).join("");
+    return `<div class="robot"><div class="robot-head"><b>${esc(r.name)}</b><div class="opts">${esc(r.opts)}</div></div>${rows}</div>`;
+  }).join("");
+
+  document.getElementById("summary").innerHTML =
+    `<span class="pill pill-todo">${todo} à préparer</span><span class="pill pill-run">${run} en cours</span><span class="pill pill-done">${done} faites</span>`;
+
+  const sel = selected();
+  document.getElementById("selInfo").textContent = sel.length
+    ? `${sel.length} sous-partie${sel.length > 1 ? "s" : ""} sélectionnée${sel.length > 1 ? "s" : ""} — ${new Set(sel.map(s => s[0])).size} robot(s)`
+    : "Aucune sous-partie sélectionnée";
+  document.getElementById("btnGen").disabled = !sel.length;
+  renderSheets();
+}
+
+function selected() {
+  const out = [];
+  ROBOTS.forEach(r => CONFIG.robot_picking.BI.forEach(p => { if (STATE[key(r.id, p.id)].sel) out.push([r.id, p.id]); }));
+  return out;
+}
+function toggleSel(r, p, v) { STATE[key(r, p)].sel = v; render(); }
+function clearSel() { Object.values(STATE).forEach(s => s.sel = false); render(); }
+
+function setTab(t) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  ["prep", "sheets", "config"].forEach(x => document.getElementById("tab-" + x).classList.toggle("hidden", x !== t));
+}
+
+// ---------------------------------------------------------------------------
+//  FEUILLE DE PICKING
+//  Les lignes de toutes les sous-parties choisies sont regroupées par
+//  emplacement puis triées. Une même référence au même emplacement n'apparaît
+//  qu'une fois, avec la quantité totale et sa répartition par destination.
+// ---------------------------------------------------------------------------
+function buildLines(parts) {
+  const map = new Map();
+  parts.forEach(([rid, pid]) => {
+    const r = ROBOTS.find(x => x.id === rid), p = CONFIG.robot_picking.BI.find(x => x.id === pid);
+    partLines(r, p).forEach(l => {
+      const k = l.location + "|" + l.ref;
+      if (!map.has(k)) map.set(k, { ...l, qty: 0, dests: [] });
+      const m = map.get(k);
+      m.qty += l.qty;
+      m.dests.push(`${l.qty} → ${r.name} · ${p.name}`);
+    });
+  });
+  return [...map.values()].sort((a, b) => cmpLoc(a.location, b.location) || a.ref.localeCompare(b.ref));
+}
+
+function sheetHtml(sh) {
+  const lines = buildLines(sh.parts);
+  let lastZone = null;
+  const rows = lines.map((l, i) => {
+    const zone = /^([A-Z])-/.exec(l.location) ? "Allée " + l.location[0] : "Hors allées";
+    const head = zone !== lastZone ? `<tr class="zone-row"><td colspan="6">${zone}</td></tr>` : "";
+    lastZone = zone;
+    return head + `<tr>
+      <td class="mono" style="color: #94a3b8;">${i + 1}</td>
+      <td class="mono loc">${esc(l.location)}</td>
+      <td class="mono">${esc(l.ref)}</td>
+      <td>${esc(l.designation)}<div class="dest">${l.dests.map(esc).join("<br>")}</div></td>
+      <td style="font-weight: 800; text-align: center;">${l.qty}</td>
+      <td style="text-align: center;"><span class="box"></span></td></tr>`;
+  }).join("");
+  const parts = sh.parts.map(([rid, pid]) => `${ROBOTS.find(x => x.id === rid).name} · ${CONFIG.robot_picking.BI.find(x => x.id === pid).name}`);
+  return `
+    <h3>Feuille de picking ${esc(sh.id)} — PR2507871 ZF HANNOVRE</h3>
+    <div class="sub">Éditée le ${esc(sh.date)} · ${lines.length} lignes · tri par emplacement (algo provisoire)</div>
+    <div class="wrap"><table>
+      <thead><tr><th>#</th><th>Emplacement</th><th>Référence</th><th>Désignation / destination</th><th style="text-align:center;">Qté</th><th style="text-align:center;">Pris</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="bacs">${parts.map(p => `<div><b>${esc(p)}</b> — bac n° ________</div>`).join("")}</div>
+    <div class="bacs"><div>Préparé par : ______</div><div>Le : ____ / ____ / ________</div></div>`;
+}
+
+function generateSheet() {
+  const parts = selected();
+  if (!parts.length) return;
+  const id = "FP-" + String(sheets.length + 1).padStart(4, "0");
+  const now = new Date(), pad = n => String(n).padStart(2, "0");
+  const sh = { id, date: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`, parts, done: false };
+  sheets.push(sh);
+  parts.forEach(([r, p]) => Object.assign(STATE[key(r, p)], { status: "run", sheet: id, sel: false }));
+  render();
+  showSheet(id);
+}
+
+function showSheet(id) {
+  const sh = sheets.find(s => s.id === id);
+  currentSheetId = id;
+  document.getElementById("sheetTitle").textContent = `Feuille ${id}` + (sh.done ? " — faite" : "");
+  document.getElementById("sheetPrint").innerHTML = sheetHtml(sh);
+  document.getElementById("btnDoneFromSheet").classList.toggle("hidden", sh.done);
+  document.getElementById("sheetModal").classList.remove("hidden");
+}
+function closeSheet() { document.getElementById("sheetModal").classList.add("hidden"); }
+
+function renderSheets() {
+  const box = document.getElementById("tab-sheets");
+  if (!sheets.length) { box.innerHTML = `<p class="muted">Aucune feuille éditée.</p>`; return; }
+  box.innerHTML = `<div class="wrap"><table>
+    <thead><tr><th>Feuille</th><th>Éditée le</th><th>Contenu</th><th>État</th><th></th></tr></thead>
+    <tbody>${sheets.slice().reverse().map(sh => `<tr>
+      <td class="mono" style="font-weight: 800;">${sh.id}</td>
+      <td class="mono">${esc(sh.date)}</td>
+      <td>${sh.parts.map(([r, p]) => {
+          const st = STATE[key(r, p)];
+          return esc(`${ROBOTS.find(x => x.id === r).name} · ${CONFIG.robot_picking.BI.find(x => x.id === p).name}`)
+            + (st.status === "done" ? ` <span class="bac">${esc(st.bac)}</span>` : "");
+        }).join("<br>")}</td>
+      <td>${sh.done ? `<span class="pill pill-done">✓ Faite — ${esc(sh.by)}</span>` : `<span class="pill pill-run">En cours</span>`}</td>
+      <td style="white-space: nowrap; text-align: right;">
+        <button class="btn-gray" onclick="showSheet('${sh.id}')">Voir / réimprimer</button>
+        ${sh.done ? "" : `<button class="btn-primary" onclick="openDone('${sh.id}')">✓ Fait</button>`}
+      </td></tr>`).join("")}</tbody></table></div>`;
+}
+
+// ---------------------------------------------------------------------------
+//  PICKING FAIT : trigramme + un bac par sous-partie
+// ---------------------------------------------------------------------------
+function openDone(id) {
+  currentSheetId = id;
+  const sh = sheets.find(s => s.id === id);
+  closeSheet();
+  document.getElementById("doneOp").value = "";
+  document.getElementById("doneTable").innerHTML = `
+    <thead><tr><th>Sous-partie</th><th>Bac</th></tr></thead>
+    <tbody>${sh.parts.map(([r, p], i) => `<tr>
+      <td>${esc(ROBOTS.find(x => x.id === r).name)} · <b>${esc(CONFIG.robot_picking.BI.find(x => x.id === p).name)}</b></td>
+      <td><input type="text" id="bac-${i}" placeholder="ex. BAC-07" style="width: 8rem;" class="mono"></td></tr>`).join("")}</tbody>`;
+  document.getElementById("doneModal").classList.remove("hidden");
+}
+function confirmDone() {
+  const sh = sheets.find(s => s.id === currentSheetId);
+  const op = document.getElementById("doneOp").value.trim().toUpperCase();
+  if (op.length !== 3) { alert("Trigramme : 3 lettres."); return; }
+  const bacs = sh.parts.map((_, i) => document.getElementById("bac-" + i).value.trim());
+  if (bacs.some(b => !b)) { alert("Indiquez le bac de chaque sous-partie."); return; }
+  const now = new Date(), pad = n => String(n).padStart(2, "0");
+  const date = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  sh.parts.forEach(([r, p], i) => Object.assign(STATE[key(r, p)], { status: "done", bac: bacs[i].toUpperCase(), by: op, date }));
+  Object.assign(sh, { done: true, by: op });
+  document.getElementById("doneModal").classList.add("hidden");
+  render();
+}
+
+document.getElementById("cfgView").textContent = JSON.stringify(CONFIG, null, 2);
+render();
+</script>
+</body>
+</html>
