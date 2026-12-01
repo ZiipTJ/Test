@@ -659,6 +659,29 @@
         .sync-dot.ok { background: var(--emerald); }
         .sync-dot.err { background: var(--red); }
 
+        /* ---- Picking ---- */
+        .pick-demo { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.78rem; margin-bottom: 1rem; }
+        .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0.9rem; }
+        .pick-robot { border: 1px solid var(--slate-200); border-radius: var(--radius-lg); overflow: hidden; background: #fff; }
+        .pick-robot.current { box-shadow: 0 0 0 2px var(--blue); }
+        .pick-robot-head { padding: 0.6rem 0.85rem; background: var(--slate-50); border-bottom: 1px solid var(--slate-200);
+                           display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+        .pick-robot-head b { font-size: 0.9rem; }
+        .pick-robot-head .opts { font-family: ui-monospace, monospace; font-size: 0.66rem; color: var(--slate-500); }
+        .pick-part { display: grid; grid-template-columns: 1.4rem 1fr; gap: 0.55rem; align-items: center; padding: 0.5rem 0.85rem;
+                     border-bottom: 1px solid var(--slate-100); font-size: 0.8rem; cursor: pointer; }
+        .pick-part:last-child { border-bottom: none; }
+        .pick-part:hover { background: var(--slate-50); }
+        .pick-part input { width: 1rem; height: 1rem; }
+        .pick-part .meta { font-size: 0.66rem; color: var(--slate-500); }
+        .pick-part.off { cursor: default; color: var(--slate-400); background: repeating-linear-gradient(-45deg, #fff, #fff 6px, var(--slate-50) 6px, var(--slate-50) 12px); }
+        .pick-part.off b { font-weight: 500; text-decoration: line-through; }
+        .pick-bar { position: sticky; bottom: 0; margin-top: 1rem; background: var(--slate-900); color: #fff; border-radius: var(--radius-lg);
+                    padding: 0.7rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; z-index: 2; }
+        .pick-bar span { font-size: 0.82rem; }
+        .pick-zone td { background: var(--slate-100); font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-600); }
+        .pick-dest { font-size: 0.68rem; color: var(--slate-500); }
+
         /* ---- Vue Kanban ---- */
         .kanban-tools { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
         .kanban-tools input[type="text"], .kanban-tools select { width: auto; min-width: 12rem; padding: 0.4rem 0.7rem; font-size: 0.8125rem; }
@@ -1167,6 +1190,9 @@
                     <button id="paneTabBom" onclick="setPane('bom')" class="pane-tab">
                         Nomenclature d'assemblage <span id="paneTabBomCount" class="pane-badge">0</span>
                     </button>
+                    <button id="paneTabPick" onclick="setPane('pick')" class="pane-tab">
+                        Picking
+                    </button>
                     <button id="paneTabMer" onclick="setPane('mer')" class="pane-tab">
                         MER
                     </button>
@@ -1266,6 +1292,10 @@
 
                   <div id="paneEnd" class="hidden">
                     <div id="endContent"></div>
+                  </div>
+
+                  <div id="panePick" class="hidden">
+                    <div id="pickContent"></div>
                   </div>
 
                   <div id="paneKpi" class="hidden">
@@ -3755,6 +3785,7 @@
             renderSubassemblies();
             if (activePane === 'mer') renderMerPane();
             if (activePane === 'end') renderEndurancePane();
+            if (activePane === 'pick') renderPickingPane();
         }
 
         // Compteurs du dossier : bleu = numéros de série, noir = sous-ensembles.
@@ -3873,8 +3904,8 @@
         // ---- Onglets du dossier ---------------------------------------------
         function setPane(pane) {
             activePane = pane;
-            const map = { sub: 'paneSub', bom: 'paneBom', mer: 'paneMer', end: 'paneEnd', kpi: 'paneKpi' };
-            const tabs = { sub: 'paneTabSub', bom: 'paneTabBom', mer: 'paneTabMer', end: 'paneTabEnd', kpi: 'paneTabKpi' };
+            const map = { sub: 'paneSub', bom: 'paneBom', pick: 'panePick', mer: 'paneMer', end: 'paneEnd', kpi: 'paneKpi' };
+            const tabs = { sub: 'paneTabSub', bom: 'paneTabBom', pick: 'paneTabPick', mer: 'paneTabMer', end: 'paneTabEnd', kpi: 'paneTabKpi' };
             Object.keys(map).forEach(k => {
                 document.getElementById(map[k]).classList.toggle('hidden', k !== pane);
                 document.getElementById(tabs[k]).className = 'pane-tab' + (k === pane ? ' active' : '');
@@ -3882,6 +3913,7 @@
             if (pane === 'kpi') renderIndicators();
             if (pane === 'mer') renderMerPane();
             if (pane === 'end') renderEndurancePane();
+            if (pane === 'pick') renderPickingPane();
         }
 
         // ---- Sous-ensembles --------------------------------------------------
@@ -5766,6 +5798,279 @@
             }
 
             box.innerHTML = html;
+        }
+
+        // ---- Picking ---------------------------------------------------------
+        // Le picking se fait par projet : l'onglet réunit tous les dossiers du
+        // même type (robots ou stations) du même projet, avec leurs
+        // sous-parties à préparer, décrites dans config.json :
+        //   picking_locations : { "A-01-1": "Allée A, travée 01, niveau 1", … }
+        //   robot_picking     : { "<type>": [ { id, name, option?, lines: [
+        //                          { ref, designation, qty, location, option? } ] } ] }
+        //   station_picking   : { "<type>": [ … même forme … ] }
+        // « option » est une condition (options, TOP_…, AND / OR / NOT), comme
+        // pour la nomenclature, sur une sous-partie entière ou sur une ligne.
+        //
+        // Rien n'est enregistré : on coche, on génère le tableau, on l'imprime.
+        // Sans section picking dans la configuration, des données FICTIVES
+        // servent d'exemple.
+        const DEMO_PICKING = {
+            picking_locations: {
+                'A-01-1': 'Allée A, travée 01, niveau 1', 'A-01-3': 'Allée A, travée 01, niveau 3',
+                'A-04-2': 'Allée A, travée 04, niveau 2', 'B-02-1': 'Allée B, travée 02, niveau 1',
+                'B-07-4': 'Allée B, travée 07, niveau 4', 'C-03-2': 'Allée C, travée 03, niveau 2',
+                'C-05-1': 'Allée C, travée 05, niveau 1', 'D-01-2': 'Allée D, travée 01, niveau 2',
+                'MAG-VIS': 'Magasin visserie'
+            },
+            robot: [
+                { id: 'PK_CHASSIS', name: 'Châssis', lines: [
+                    { ref: 'SHE-1000201', designation: 'Profilé châssis 1200', qty: 2, location: 'C-05-1' },
+                    { ref: 'SHE-1000310', designation: 'Équerre de renfort', qty: 4, location: 'A-04-2' },
+                    { ref: 'VIS-M8x20', designation: 'Vis CHC M8x20', qty: 24, location: 'MAG-VIS' },
+                    { ref: 'SHE-1000412', designation: 'Tresse de masse 300 mm', qty: 2, location: 'A-01-3' } ] },
+                { id: 'PK_MOTEURS', name: 'Motorisation', lines: [
+                    { ref: 'SHE-2001001', designation: 'Motoréducteur 400 W', qty: 2, location: 'D-01-2' },
+                    { ref: 'SHE-2001050', designation: 'Roue motrice Ø200', qty: 2, location: 'B-07-4' },
+                    { ref: 'SHE-2001120', designation: 'Variateur', qty: 2, location: 'B-02-1' },
+                    { ref: 'VIS-M8x20', designation: 'Vis CHC M8x20', qty: 8, location: 'MAG-VIS' } ] },
+                { id: 'PK_ELEC', name: 'Électrique', lines: [
+                    { ref: 'SHE-0020400', designation: 'Batterie 48 V', qty: 2, location: 'D-01-2' },
+                    { ref: 'SHE-3000101', designation: 'Faisceau principal', qty: 1, location: 'A-01-1' },
+                    { ref: 'SHE-3000220', designation: 'NanoScan 3', qty: 2, location: 'C-03-2' } ] },
+                { id: 'PK_TOP', name: 'Top (levage)', option: 'TOP_LB', lines: [
+                    { ref: 'SHE-4000010', designation: 'Vérin de levage', qty: 1, location: 'B-07-4' },
+                    { ref: 'SHE-4000030', designation: 'Plateau LB', qty: 1, location: 'C-05-1' } ] }
+            ],
+            station: [
+                { id: 'PKS_CAISSON', name: 'Caisson', lines: [
+                    { ref: 'STA-0100100', designation: 'Caisson station', qty: 1, location: 'C-05-1' },
+                    { ref: 'VIS-M6x16', designation: 'Vis CHC M6x16', qty: 12, location: 'MAG-VIS' } ] },
+                { id: 'PKS_ELEC', name: 'Électrique station', lines: [
+                    { ref: 'STA-0200110', designation: 'Chargeur 48 V', qty: 1, location: 'D-01-2' },
+                    { ref: 'STA-0200150', designation: 'Contacts de charge', qty: 2, location: 'A-04-2' },
+                    { ref: 'STA-0200160', designation: 'Câble secteur', qty: 1, location: 'A-01-1' } ] }
+            ]
+        };
+
+        const pickSelection = new Set();      // "idDossier|idSousPartie", en mémoire seulement
+        let pickTableShown = false;
+
+        function pickingSource(el) {
+            const isRobot = el.objectType === 'robot';
+            const cfgKey = isRobot ? 'robot_picking' : 'station_picking';
+            const fromCfg = config && config[cfgKey] && config[cfgKey][el.type];
+            if (Array.isArray(fromCfg)) return { parts: fromCfg, locations: (config.picking_locations || {}), demo: false };
+            return { parts: isRobot ? DEMO_PICKING.robot : DEMO_PICKING.station, locations: DEMO_PICKING.picking_locations, demo: true };
+        }
+
+        // Dossiers concernés : même projet, même nature, même type.
+        function pickingGroup(el) {
+            const k = projectKey(el);
+            return elements.filter(o => o && o.objectType === el.objectType && o.type === el.type && projectKey(o) === k)
+                .sort((a, b) => (parseInt(a.num) || 0) - (parseInt(b.num) || 0));
+        }
+
+        function pickTokens(el) { return el.objectType === 'robot' ? elementTokens(el) : []; }
+
+        function pickPartApplies(el, part) { return !part.option || evaluateOptionCondition(part.option, pickTokens(el)); }
+
+        function pickPartLines(el, part) {
+            return (part.lines || []).filter(l => !l.option || evaluateOptionCondition(l.option, pickTokens(el)));
+        }
+
+        // ALGO DE TRI — provisoire, à remplacer. Par allée, puis travée en
+        // serpentin (une allée sur deux parcourue en sens inverse), puis niveau.
+        // Les emplacements hors allée passent en dernier, par ordre alphabétique.
+        function pickLocKey(loc) {
+            const m = /^([A-Z])-(\d+)-(\d+)$/.exec(String(loc || ''));
+            if (!m) return [99, 0, 0];
+            const aisle = m[1].charCodeAt(0) - 65, bay = +m[2], level = +m[3];
+            return [aisle, aisle % 2 ? -bay : bay, level];
+        }
+        function pickCmpLoc(a, b) {
+            const x = pickLocKey(a), y = pickLocKey(b);
+            for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+            return String(a || '').localeCompare(String(b || ''));
+        }
+
+        // Lignes regroupées : même référence au même emplacement = une ligne,
+        // quantité totale, répartition par destination.
+        function pickTableLines(group, src) {
+            const map = new Map();
+            group.forEach(el => src.parts.forEach(part => {
+                if (!pickSelection.has(el.id + '|' + part.id) || !pickPartApplies(el, part)) return;
+                pickPartLines(el, part).forEach(l => {
+                    const k = (l.location || '') + '|' + l.ref;
+                    if (!map.has(k)) map.set(k, { ref: l.ref, designation: l.designation, location: l.location || '', qty: 0, dests: [] });
+                    const m = map.get(k);
+                    m.qty += Number(l.qty) || 0;
+                    m.dests.push(`${l.qty} → ${el.displayName} · ${part.name}`);
+                });
+            }));
+            return [...map.values()].sort((a, b) => pickCmpLoc(a.location, b.location) || String(a.ref).localeCompare(String(b.ref)));
+        }
+
+        function pickSelectedParts(group, src) {
+            const out = [];
+            group.forEach(el => src.parts.forEach(part => {
+                if (pickSelection.has(el.id + '|' + part.id) && pickPartApplies(el, part)) out.push({ el, part });
+            }));
+            return out;
+        }
+
+        function pickZone(loc) {
+            const m = /^([A-Z])-/.exec(String(loc || ''));
+            return m ? 'Allée ' + m[1] : 'Hors allées';
+        }
+
+        function pickTableHtml(lines, parts) {
+            let zone = null;
+            const rows = lines.map((l, i) => {
+                const z = pickZone(l.location);
+                const head = z !== zone ? `<tr class="pick-zone"><td colspan="6">${escapeHtml(z)}</td></tr>` : '';
+                zone = z;
+                return head + `<tr>
+                    <td style="color:#94a3b8;">${i + 1}</td>
+                    <td style="font-family: ui-monospace, monospace; font-weight: 800;">${escapeHtml(l.location || '—')}</td>
+                    <td style="font-family: ui-monospace, monospace;">${escapeHtml(l.ref)}</td>
+                    <td class="normal-wrap">${escapeHtml(l.designation || '')}<div class="pick-dest">${l.dests.map(escapeHtml).join('<br>')}</div></td>
+                    <td style="text-align:center; font-weight:800;">${l.qty}</td>
+                    <td style="text-align:center;"><span style="display:inline-block; width:1rem; height:1rem; border:1.5px solid #64748b; border-radius:3px;"></span></td>
+                </tr>`;
+            }).join('');
+            return `
+                <table style="margin-top: 0;">
+                    <thead><tr><th>#</th><th>Emplacement</th><th>Référence</th><th class="normal-wrap">Désignation / destination</th><th style="text-align:center;">Qté</th><th style="text-align:center;">Pris</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.3rem 1.2rem; margin-top: 0.9rem; padding: 0 0.9rem 0.9rem; font-size: 0.78rem;">
+                    ${parts.map(p => `<div style="border-bottom: 1px dotted #94a3b8; padding: 0.35rem 0;"><b>${escapeHtml(p.el.displayName)} · ${escapeHtml(p.part.name)}</b> — bac n° ________</div>`).join('')}
+                    <div style="border-bottom: 1px dotted #94a3b8; padding: 0.35rem 0;">Préparé par : ______ &nbsp; le ____ / ____ / ______</div>
+                </div>`;
+        }
+
+        function renderPickingPane() {
+            const box = document.getElementById('pickContent');
+            const el = getActiveElement();
+            if (!box || !el) return;
+            const src = pickingSource(el);
+            const group = pickingGroup(el);
+            const kind = el.objectType === 'station' ? 'stations' : 'robots';
+
+            let html = '';
+            if (src.demo) {
+                html += `<div class="pick-demo"><b>Données fictives.</b> La configuration ne contient pas encore de section
+                    picking pour ce type : les sous-parties ci-dessous sont un exemple.</div>`;
+            }
+            html += `
+                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap; margin-bottom: 0.75rem;">
+                    <h3 class="section-title">Picking — ${group.length} ${kind} ${escapeHtml(el.type || '')} du projet PR${escapeHtml(el.projectNum || '')}</h3>
+                    <span style="font-size:0.72rem; color:#64748b;">Commun à tous les ${kind} de ce type du projet. Rien n'est enregistré.</span>
+                </div>
+                <div class="pick-grid">
+                    ${group.map(o => `
+                        <div class="pick-robot${o.id === el.id ? ' current' : ''}">
+                            <div class="pick-robot-head">
+                                <div>
+                                    <b>${escapeHtml(o.displayName)}</b>
+                                    ${o.objectType === 'robot' ? `<div class="opts">${escapeHtml([o.top && o.top.abbr ? 'Top ' + o.top.abbr : '', ...(o.optionsList || [])].filter(Boolean).join(' · ') || 'sans option')}</div>` : ''}
+                                </div>
+                                <button type="button" class="btn-mini" onclick="pickToggleAll('${escapeHtml(o.id)}')">Tout</button>
+                            </div>
+                            ${src.parts.map(part => {
+                                if (!pickPartApplies(o, part)) return `
+                                    <div class="pick-part off"><span></span><div><b>${escapeHtml(part.name)}</b>
+                                        <div class="meta">Non concerné — condition ${escapeHtml(part.option)}</div></div></div>`;
+                                const n = pickPartLines(o, part).length, all = (part.lines || []).length;
+                                const k = o.id + '|' + part.id;
+                                return `
+                                    <label class="pick-part">
+                                        <input type="checkbox" ${pickSelection.has(k) ? 'checked' : ''} onchange="pickToggle('${escapeHtml(k)}', this.checked)">
+                                        <div><b>${escapeHtml(part.name)}</b>
+                                            <div class="meta">${n} ligne${n > 1 ? 's' : ''}${all !== n ? ` (${all - n} exclue${all - n > 1 ? 's' : ''} par condition)` : ''}</div></div>
+                                    </label>`;
+                            }).join('')}
+                        </div>`).join('')}
+                </div>
+            `;
+
+            const parts = pickSelectedParts(group, src);
+            html += `
+                <div class="pick-bar">
+                    <span>${parts.length ? `${parts.length} sous-partie${parts.length > 1 ? 's' : ''} sélectionnée${parts.length > 1 ? 's' : ''}` : 'Cochez les sous-parties à préparer ensemble'}</span>
+                    <div style="display:flex; gap:0.5rem;">
+                        <button type="button" class="btn-gray" onclick="pickClear()">Tout décocher</button>
+                        <button type="button" class="btn-blue" onclick="pickGenerate()" ${parts.length ? '' : 'disabled'}>Générer le tableau de picking</button>
+                    </div>
+                </div>
+            `;
+
+            if (pickTableShown && parts.length) {
+                const lines = pickTableLines(group, src);
+                html += `
+                    <div style="margin-top: 1.25rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap: 1rem; flex-wrap: wrap;">
+                            <h3 class="section-title">Tableau de picking — ${lines.length} ligne${lines.length > 1 ? 's' : ''}, triées par emplacement</h3>
+                            <button type="button" class="btn-primary" onclick="pickPrint()">🖨 Imprimer</button>
+                        </div>
+                        <div class="table-wrap">${pickTableHtml(lines, parts)}</div>
+                    </div>
+                `;
+            }
+            box.innerHTML = html;
+        }
+
+        function pickToggle(k, on) {
+            if (on) pickSelection.add(k); else pickSelection.delete(k);
+            renderPickingPane();
+        }
+
+        function pickToggleAll(id) {
+            const el = elements.find(o => o.id === id);
+            if (!el) return;
+            const parts = pickingSource(el).parts.filter(p => pickPartApplies(el, p));
+            const allOn = parts.every(p => pickSelection.has(id + '|' + p.id));
+            parts.forEach(p => { if (allOn) pickSelection.delete(id + '|' + p.id); else pickSelection.add(id + '|' + p.id); });
+            renderPickingPane();
+        }
+
+        function pickClear() { pickSelection.clear(); pickTableShown = false; renderPickingPane(); }
+
+        function pickGenerate() {
+            pickTableShown = true;
+            renderPickingPane();
+            const t = document.querySelector('#pickContent .table-wrap');
+            if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function pickPrint() {
+            const el = getActiveElement();
+            if (!el) return;
+            const src = pickingSource(el), group = pickingGroup(el);
+            const parts = pickSelectedParts(group, src);
+            const lines = pickTableLines(group, src);
+            const w = window.open('', '_blank');
+            if (!w) { alert("Autorisez les fenêtres surgissantes pour imprimer le tableau de picking."); return; }
+            w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+                <title>Picking PR${escapeHtml(el.projectNum || '')}</title>
+                <style>
+                    @page { size: A4; margin: 12mm; }
+                    body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; font-size: 9.5pt; }
+                    h1 { font-size: 15pt; margin: 0; } .sub { color: #475569; font-size: 8.5pt; margin: 2px 0 10px; }
+                    table { width: 100%; border-collapse: collapse; }
+                    th { background: #f1f5f9; text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #475569; padding: 4px 6px; border: 1px solid #cbd5e1; }
+                    td { padding: 5px 6px; border: 1px solid #cbd5e1; vertical-align: top; }
+                    .pick-zone td { background: #e2e8f0; font-weight: 800; font-size: 7.5pt; text-transform: uppercase; }
+                    .pick-dest { font-size: 7.5pt; color: #475569; }
+                    tr { break-inside: avoid; }
+                </style></head><body>
+                <h1>Picking — PR${escapeHtml(el.projectNum || '')} ${escapeHtml(el.client || '')}</h1>
+                <div class="sub">Édité le ${escapeHtml(formatDateTime())} · ${lines.length} lignes · ${parts.length} sous-parties${src.demo ? ' · DONNÉES FICTIVES' : ''}</div>
+                ${pickTableHtml(lines, parts)}
+                </body></html>`);
+            w.document.close();
+            w.focus();
+            setTimeout(() => w.print(), 300);
         }
 
         // ---- Vue Kanban ------------------------------------------------------
